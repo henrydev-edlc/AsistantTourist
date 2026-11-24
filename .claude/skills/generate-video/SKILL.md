@@ -1,0 +1,97 @@
+---
+name: generate-video
+description: "Ejecuta el pipeline completo de generación de video localmente con un lugar específico. No envía nada a WhatsApp. Produce un MP4 en /tmp/output/ que puedes abrir y verificar. Usar para probar el flujo completo sin necesidad de WhatsApp ni webhook."
+disable-model-invocation: true
+allowed-tools: Bash, Read
+model: haiku
+---
+
+## Uso
+
+`/generate-video <location> [count] [duration]`
+
+Ejemplos:
+- `/generate-video Chiapas` → 5 lugares, 25s
+- `/generate-video Oaxaca 3 15` → 3 lugares, 15s
+- `/generate-video Yucatán 4 30` → 4 lugares, 30s
+
+## Pasos (ejecutar en orden)
+
+### 1. Crear directorio de trabajo
+
+```bash
+mkdir -p /tmp/output /tmp/generate/clips   
+```
+### 2. Obtener lugares (usar conocimiento de Claude)
+
+Con la location, count y type (default: general), selecciona los lugares. Para cada uno genera:
+
+- name
+- description (1 frase, máx 15 palabras)
+- keywords_pexels (2-3 keywords en inglés)
+
+
+### 3. Escribir narración
+Con los lugares y la duración, escribe la narración en español (~3.2 palabras/segundo). Tono: guía turístico, entusiasta pero natural.
+
+### 4. Descargar clips de Pexels
+```bash
+curl -s "https://api.pexels.com/videos/search?query={keyword}&orientation=portrait&per_page=1&size=small" \
+  -H "Authorization: {PEXELS_API_KEY}" | jq -r '.videos[0].video_files[0].link' | xargs -I{} curl -L -o /tmp/generate/clips/{i}.mp4 "{}" 
+```
+
+### 5. Generar audio (Edge TTS)
+```bash
+edge-tts --voice "es-MX-DaliaNeural" --text "{narration}" --write-media /tmp/generate/clips/narration.mp3
+```
+
+### 6. Generar captions (Whisper)
+```bash
+whisper /tmp/generate/clips/narration.mp3 --model tiny --output_format ass --output_dir /tmp/generate/clips/
+```
+
+### 7. Ensamblar video (FFmpeg)
+`{slug}` = la location en minúsculas, sin acentos y con espacios como `_` (ej. "San Luis Potosí" → `san_luis_potosi`).
+
+```bash
+bash scripts/compose.sh /tmp/generate/clips {duration} /tmp/output/{slug}_{duration}s.mp4
+```
+
+El script detecta cuántos clips hay (`0.mp4`, `1.mp4`, ...), así que funciona con cualquier `count`.
+
+### 8. Verificar (QC rápido)
+```bash
+ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/output/{slug}_{duration}s.mp4
+```
+
+✅ Si duración está entre duration - 3 y duration + 3 → OK
+❌ Si no → reportar el problema
+
+### 9. Reportar
+```text
+Video generado: /tmp/output/chiapas_25s.mp4
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Lugares:   Palenque, San Cristóbal, Agua Azul, Misolha, Tuxtla
+Duración:  25.1s
+Tamaño:    4.8MB
+Clips:     5/5 descargados
+TTS:       OK (24.2s de audio)
+Captions:  OK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ Video listo. Ábrelo con: xdg-open /tmp/output/chiapas_25s.mp4
+```
+
+### 10. Limpieza (opcional)
+```bash
+rm -rf /tmp/generate/clips/
+```
+
+Mantener solo el video final en /tmp/output/.
+
+## Restricciones
+- No envíes nada a WhatsApp.
+- No subas a R2.
+- No modifiques código.
+- Si Pexels falla para un clip, usa el fallback. No abortes todo el pipeline.
+- Si Edge TTS falla, aborta y reporta.
+- El video SIEMPRE es 1080x1920 (vertical).  

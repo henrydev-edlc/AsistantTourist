@@ -1,0 +1,139 @@
+---
+name: check-pipeline
+description: "Ejecuta el pipeline de video paso a paso con un lugar de prueba y reporta dónde falla. No envía nada a WhatsApp. Usar cuando algo se rompa en la generación de video o antes de hacer un deploy."
+disable-model-invocation: true
+allowed-tools: Bash, Read
+---
+
+## Uso
+
+`/check-pipeline [keyword] [duration]`
+
+Ejemplos:
+- `/check-pipeline` → usa "palenque ruins" y 25s por defecto
+- `/check-pipeline waterfall 15` → usa "waterfall" y 15s
+
+## Pasos (ejecutar en orden, detenerse en el primero que falle)
+
+### Paso 0: Dependencias
+
+```bash
+bash scripts/check_deps.sh
+```
+
+- ❌ Si falta alguna herramienta → "Dependencias: falta {herramienta}. Instala con: {comando}". Reportar y parar.
+- ❌ Si falta `PEXELS_API_KEY` → "Dependencias: falta PEXELS_API_KEY". Reportar y parar.
+- ⚠️ Si solo faltan variables de WhatsApp o R2 → continuar (este check no envía a WhatsApp y R2 es opcional).
+
+### Paso 1: Pexels
+
+```bash
+mkdir -p /tmp/check
+curl -s "https://api.pexels.com/videos/search?query={keyword}&orientation=portrait&per_page=1&size=small" \
+  -H "Authorization: ${PEXELS_API_KEY}" | jq -r '.videos[0].video_files[0].link // empty'
+```
+
+Si devuelve una URL, descárgala para usarla en el paso 4:
+
+```bash
+curl -sL -o /tmp/check/0.mp4 "{url}"
+```
+
+-   ✅ Si devuelve una URL → reportar "Pexels: OK (url: ...)"
+
+-   ❌ Si devuelve 401 → "Pexels: API key inválida"
+
+-   ❌ Si devuelve 429 → "Pexels: rate limit exceeded"
+
+-   ❌ Si `videos` es array vacío → "Pexels: sin resultados para '{keyword}'"
+
+### Paso 2: Edge TTS
+
+```bash
+echo "Bienvenido a Chiapas. Primero, Palenque. Luego, San Cristóbal. Y para cerrar, Misolha." | edge-tts --voice "es-MX-DaliaNeural" --write-media /tmp/check/narration.mp3
+```
+
+-   ✅ Si el archivo existe y pesa > 10KB → "TTS: OK ({size}KB)"
+
+-   ❌ Si no existe o pesa 0 → "TTS: Edge TTS no generó audio"
+
+-   ❌ Si `edge-tts` no está instalado → "TTS: edge-tts no encontrado. Instala con: pip install edge-tts"
+
+### Paso 3: Whisper (captions)
+
+```bash
+whisper /tmp/check/narration.mp3 --model tiny --output_format ass --output_dir /tmp/check/
+```
+
+-   ✅ Si `narration.ass` existe → "Captions: OK"
+
+-   ❌ Si no existe → "Captions: Whisper falló. Verificar que whisper está instalado."
+
+### Paso 4: FFmpeg
+
+Usa el mismo script que el pipeline real, con 1 clip (`/tmp/check/0.mp4`) para que sea rápido:
+
+```bash
+bash scripts/compose.sh /tmp/check {duration} /tmp/check/output.mp4
+```
+
+-   ✅ Si `output.mp4` existe y pesa > 1MB → "FFmpeg: OK ({size}MB)"
+
+-   ❌ Si falla → "FFmpeg: {stderr\_line\_1}". Reportar la primera línea de error.
+
+### Paso 5: R2 (opcional, solo si las credenciales existen)
+
+```bash
+aws s3 cp /tmp/check/output.mp4 s3://{R2_BUCKET}/test/check.mp4 \
+  --endpoint-url https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com --region auto
+```
+
+-   ✅ Si devuelve 200 → "R2: OK"
+
+-   ⚠️ Si las credenciales no están configuradas → "R2: skip (no hay credenciales)"
+
+-   ❌ Si falla con credenciales → "R2: {error}"
+
+## Output
+
+Reportar en este formato:
+
+```text
+Pipeline Check: {keyword} / {duration}s
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Pexels:    ✅ OK (https://videos.pexels.com/...)
+TTS:       ✅ OK (24KB)
+Captions:  ✅ OK
+FFmpeg:    ✅ OK (3.2MB)
+R2:        ⚠️ Skip (no hay credenciales)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Resultado: 4/5 pasos OK. Pipeline listo.
+```
+
+Si algo falla:
+
+```text
+Pipeline Check: waterfall / 15s
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Pexels:    ✅ OK (https://videos.pexels.com/...)
+TTS:       ❌ FALLÓ: edge-tts no encontrado
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Resultado: 1/5 pasos OK. Detenido en TTS.
+Fix: pip install edge-tts
+```
+
+## Limpieza
+
+```bash
+rm -rf /tmp/check/
+```
+
+## Restricciones
+
+-   No envíes nada a WhatsApp.
+
+-   No subas a R2 si no hay credenciales configuradas.
+
+-   Si un paso falla, no continúes con los siguientes. Reporta y para.
+
+-   No modifiques código. Solo ejecuta y reporta.

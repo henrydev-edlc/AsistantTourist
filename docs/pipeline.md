@@ -1,0 +1,56 @@
+# Pipeline de generación de video
+
+Flujo desde que llega un mensaje hasta que el usuario recibe el video. Los tiempos son estimados, no medidos.
+
+## Pasos
+
+| # | Paso | Tipo | Módulo en `src/` | Input → Output | Tiempo |
+|---|------|------|------------------|----------------|--------|
+| 1 | intent-parser | LLM (Haiku) | `services/intent_service.py` | Mensaje → `{is_tourism, location, type, count, duration, reason}` | ~0.3s |
+| 2 | location-matcher | LLM (Sonnet) | `services/location_matcher_service.py` | Intent → `places[{name, description, category, keywords_pexels}]` | ~2s |
+| 3 | script-writer | LLM (Sonnet) | `services/script_service.py` | Lugares + duración → `{narration, word_count, estimated_duration}` | ~1.5s |
+| 4 | Video | Código | `services/video_service.py` | Lugares + narración → MP4 en R2 | ~10-20s |
+| 5 | QC | Código | `services/qc_service.py` | Ruta MP4 + duración → `{pass, duration, audio_ok, file_size_mb, reason}` | ~0.5s |
+| 6 | Envío | Código | `services/whatsapp_service.py` | URL R2 + teléfono → `{sent, message_id, status}` | ~2s |
+
+Tiempo total estimado: 15-30 segundos.
+
+Estado: los módulos de `src/` aún no existen. Los prompts de los pasos 1-3 están en `.claude/agents/`; la lógica de los pasos 4-6 está en `borrador/` hasta pasarla a código.
+
+## Ramas del flujo
+
+- `is_tourism: false` (paso 1): el pipeline se corta y se responde con un texto corto pidiendo un estado o ciudad.
+- `qc.pass: false` (paso 5): no se envía el video. Qué se le responde al usuario está por definir.
+- Fallo en cualquier paso: el webhook ya respondió 200 a Meta, así que el error se registra en el log con contexto y no se reintenta solo.
+
+## Límites
+
+| Parámetro | Valor |
+|---|---|
+| `count` | 1-5 lugares (default 5) |
+| `duration` | 15-45 s (default 25) |
+| Palabras de narración | `duration × 2.7` (25 s ≈ 68 palabras); ajustar al medir el audio real |
+| Tamaño del MP4 | ≤ 16 MB (límite de WhatsApp); si se pasa, re-codificar con `CRF=28` |
+| Duración del MP4 | `duration` ± 3 s |
+| Formato | 1080x1920, 30 fps, H.264, AAC 128 kbps |
+
+## Paso 4 en detalle
+
+```text
+4a. Pexels → 1 clip por lugar (portrait, small), con keyword de respaldo y clip genérico
+4b. Edge TTS (es-MX-DaliaNeural) → narration.mp3
+4c. Whisper (tiny, es) → narration.ass (captions; si falla, se sigue sin ellos)
+4d. scripts/compose.sh:
+    - cada clip dura duration / N: se recorta si es largo, se congela el último frame si es corto
+    - scale + pad a 1080x1920, concat directo (sin crossfade)
+    - audio de narration.mp3, captions quemados, corte final en `duration`
+4e. Subir a R2 → URL pública
+```
+
+Cada petición usa su propio directorio de trabajo (`/tmp/clips/{request_id}`) para que dos videos simultáneos no se pisen, y lo borra al terminar.
+
+## Herramientas de desarrollo
+
+- `/generate-video <location>`: corre el pipeline completo local, sin WhatsApp.
+- `/check-pipeline`: prueba Pexels, TTS, Whisper, FFmpeg y R2 por separado.
+- `/test-webhook`: simula un mensaje de WhatsApp contra `/webhook` local.
