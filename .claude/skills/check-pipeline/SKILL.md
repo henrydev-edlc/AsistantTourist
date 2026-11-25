@@ -62,10 +62,10 @@ echo "Bienvenido a Chiapas. Primero, Palenque. Luego, San Cristóbal. Y para cer
 ### Paso 3: Whisper (captions)
 
 ```bash
-whisper /tmp/check/narration.mp3 --model tiny --output_format ass --output_dir /tmp/check/
+whisper /tmp/check/narration.mp3 --model tiny --output_format srt --word_timestamps True --max_words_per_line 5 --output_dir /tmp/check/
 ```
 
--   ✅ Si `narration.ass` existe → "Captions: OK"
+-   ✅ Si `narration.srt` existe → "Captions: OK"
 
 -   ❌ Si no existe → "Captions: Whisper falló. Verificar que whisper está instalado."
 

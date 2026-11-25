@@ -39,7 +39,7 @@ Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se respo
 - Migraciones con Alembic (`alembic/` y `alembic.ini` en la raíz; leen `DATABASE_URL`): `alembic upgrade head` para aplicar y `alembic revision --autogenerate -m "..."` al cambiar un model
 - `core/llm.py` lee los prompts de `.claude/agents/<nombre>.md` (sin frontmatter) como system prompt
 - Dependencias en `requirements.txt` (app) y `requirements-dev.txt` (pytest, ruff); la config de ruff y pytest está en `pyproject.toml`. Plantilla de variables en `.env.example`
-- Deploy en Fly.io: `turismo-bot-staging` y `turismo-bot` (prod). Faltan `Dockerfile` y `fly.toml`
+- Deploy en Fly.io con `Dockerfile` y `fly.toml` (app por defecto: `turismo-bot-staging`; prod con `--app turismo-bot`). Secretos con `fly secrets set`; `alembic upgrade head` corre como `release_command`
 - Herramientas externas: `ffmpeg`/`ffprobe`, `whisper`, `edge-tts`, `aws` cli, `jq`, `bc`. `bash scripts/check_deps.sh` verifica que estén instaladas y que las env vars existan
 - `.mcp.json` vacío a propósito en el MVP: el pipeline llama a las APIs desde Python y no necesita servidores MCP
 
@@ -68,5 +68,4 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 
 - Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
-- Faltan `Dockerfile` y `fly.toml`
 - Agentes `db-migration` y `security-auditor` y skill `add-location`: se borraron; se crean cuando se definan

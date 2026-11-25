@@ -1,0 +1,39 @@
+# Config de Fly.io. La app por defecto es staging a propósito: prod solo con
+# `fly deploy --remote-only --app turismo-bot` (la skill /deploy pide confirmación).
+# Los secretos (las 12 variables de .env.example) van con `fly secrets set`, no aquí.
+app = "turismo-bot-staging"
+primary_region = "dfw"
+# Al apagar, uvicorn espera a que terminen los videos en curso (hasta 300 s, el máximo de Fly).
+kill_signal = "SIGTERM"
+kill_timeout = "300s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Corre en una máquina temporal antes de cambiar de versión; si falla, no se despliega.
+  release_command = "alembic upgrade head"
+
+[env]
+  WORK_DIR = "/tmp/clips"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sin auto-stop: el pipeline sigue en background después de responder 200 a Meta,
+  # y Fly apagaría la máquina a la mitad del video.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  # FFmpeg a 1080x1920 + Whisper tiny necesitan más que la máquina mínima.
+  size = "shared-cpu-2x"
+  memory = "2gb"

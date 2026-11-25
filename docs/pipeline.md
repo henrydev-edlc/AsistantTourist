@@ -41,7 +41,7 @@ Estado: los módulos existen en `src/services/` y `pipeline_service.py` los orqu
 ```text
 4a. Pexels → 1 clip por lugar (portrait, small), con keyword de respaldo y clip genérico
 4b. Edge TTS (es-MX-DaliaNeural) → narration.mp3
-4c. Whisper (tiny, es) → narration.ass (captions; si falla, se sigue sin ellos)
+4c. Whisper (tiny, es) → narration.srt (captions, máx. 5 palabras; si falla, se sigue sin ellos)
 4d. scripts/compose.sh:
     - cada clip dura duration / N: se recorta si es largo, se congela el último frame si es corto
     - scale + pad a 1080x1920, concat directo (sin crossfade)

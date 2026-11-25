@@ -1,0 +1,18 @@
+# Nunca meter secretos ni entornos locales en la imagen
+.env
+.env.*
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# No se usan en producción
+src/tests/
+docs/
+.claude/*
+!.claude/agents/
+*.md
+!.claude/agents/*.md

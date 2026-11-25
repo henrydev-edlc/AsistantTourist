@@ -18,6 +18,6 @@ Sin Redis en el MVP. El webhook valida la firma, responde 200 y lanza el pipelin
 
 ## Consecuencias
 - ✅ Una pieza menos que desplegar
-- ⚠️ Un deploy o reinicio en Fly.io puede cortar un video a medias; el usuario no recibe respuesta
+- ⚠️ Un deploy o reinicio en Fly.io puede cortar un video a medias; el usuario no recibe respuesta. Se mitiga con `kill_timeout = 300s` en `fly.toml` (uvicorn espera a las tareas en curso al apagar)
 - ⚠️ Meta reenvía el webhook si no recibe 200 a tiempo: conviene deduplicar por el id del mensaje (`wamid`) para no generar dos videos
 - Migrar a cola cuando: haya volumen real, se necesiten reintentos o los reinicios corten videos con frecuencia

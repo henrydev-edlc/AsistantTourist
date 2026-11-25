@@ -100,7 +100,10 @@ async def generate_narration_audio(narration: str, workdir: Path) -> Path:
 
 
 async def generate_captions(audio_path: Path, workdir: Path) -> bool:
-    """Genera narration.ass con Whisper. Si falla, se sigue sin captions."""
+    """Genera narration.srt con Whisper (máx. 5 palabras por caption).
+
+    Si falla, se sigue sin captions.
+    """
     result = await run_command(
         "whisper",
         str(audio_path),
@@ -109,12 +112,16 @@ async def generate_captions(audio_path: Path, workdir: Path) -> bool:
         "--language",
         "es",
         "--output_format",
-        "ass",
+        "srt",
+        "--word_timestamps",
+        "True",
+        "--max_words_per_line",
+        "5",
         "--output_dir",
         str(workdir),
         timeout_seconds=300,
     )
-    has_captions = result.is_success and (workdir / "narration.ass").is_file()
+    has_captions = result.is_success and (workdir / "narration.srt").is_file()
     if not has_captions:
         logger.warning(f"Whisper falló, video sin captions: {result.stderr.strip()[:300]}")
     return has_captions

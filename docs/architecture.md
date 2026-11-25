@@ -157,11 +157,13 @@ Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 ## Despliegue y ejecución
 
 - **Fly.io**: `turismo-bot-staging` y `turismo-bot` (prod), con la skill `/deploy`.
-- **Imagen**: Python 3.12 más las herramientas locales, el modelo `tiny` de Whisper y `.claude/agents/` (de ahí `core/llm.py` lee los prompts). Todavía no hay Dockerfile.
+- **Imagen** (`Dockerfile`): Python 3.12 slim, las herramientas locales, torch solo CPU, el modelo `tiny` de Whisper ya descargado y `.claude/agents/` (de ahí `core/llm.py` lee los prompts). Corre como usuario sin privilegios con 1 worker de uvicorn. `.dockerignore` deja fuera `.env`, `.venv`, `src/tests/` y `docs/`.
+- **`fly.toml`**: la app por defecto es `turismo-bot-staging`; prod solo con `--app turismo-bot`. Región `dfw`, `shared-cpu-2x` con 2 GB, health check en `/health`. `auto_stop_machines = "off"` y `min_machines_running = 1`, porque el pipeline sigue en background después de responder 200 y Fly apagaría la máquina a la mitad. `kill_timeout = 300s` para que un deploy espere a los videos en curso.
+- **Secretos**: las 12 variables de `.env.example` se cargan con `fly secrets set` en cada app; nunca en `fly.toml`.
 - **Migraciones**: `alembic upgrade head` como `release_command` de Fly, que corre antes de cada deploy.
 - **Procesamiento**: `BackgroundTasks` en el mismo proceso que la API (ADR-005). Cada video usa `/tmp/clips/{request_id}` y lo borra al terminar.
 - **Recursos**: los videos simultáneos compiten por CPU y RAM (FFmpeg y Whisper) en la misma máquina.
-- **Reinicios**: un deploy o reinicio corta los videos en curso y el usuario no recibe respuesta (ADR-005).
+- **Reinicios**: al apagar, uvicorn espera los videos en curso hasta 300 s (`kill_timeout`). Un video que tarde más, o una caída de la máquina, se corta y el usuario no recibe respuesta (ADR-005).
 
 ## Errores y logs
 

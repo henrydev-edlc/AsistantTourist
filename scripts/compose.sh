@@ -6,7 +6,7 @@
 # Espera en <workdir>:
 #   0.mp4, 1.mp4, ...   clips en orden (cualquier cantidad >= 1)
 #   narration.mp3       audio
-#   narration.ass       captions (opcional)
+#   narration.srt       captions de Whisper (opcional)
 #
 # Cada clip dura duracion/N: se recorta si es más largo y se congela el último
 # frame si es más corto. Lo usan src/services/video_service.py y las skills generate-video y check-pipeline.
@@ -34,8 +34,10 @@ done
 ARGS+=(-i "$WORKDIR/narration.mp3")
 
 FILTER+="${CONCAT}concat=n=${N}:v=1:a=0[vcat];"
-if [[ -f "$WORKDIR/narration.ass" ]]; then
-  FILTER+="[vcat]subtitles=${WORKDIR}/narration.ass[vout]"
+# Estilo de los captions (escala de libass para SRT: 288 de alto), abajo y con contorno.
+CAPTION_STYLE="Fontname=DejaVu Sans,Fontsize=14,Bold=1,Outline=2,Shadow=0,Alignment=2,MarginV=40"
+if [[ -f "$WORKDIR/narration.srt" ]]; then
+  FILTER+="[vcat]subtitles=${WORKDIR}/narration.srt:force_style='${CAPTION_STYLE}'[vout]"
 else
   FILTER+="[vcat]null[vout]"
 fi

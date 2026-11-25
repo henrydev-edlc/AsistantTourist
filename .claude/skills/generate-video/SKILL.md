@@ -57,7 +57,7 @@ edge-tts --voice "es-MX-DaliaNeural" --text "{narration}" --write-media /tmp/gen
 
 ### 6. Generar captions (Whisper)
 ```bash
-whisper /tmp/generate/clips/narration.mp3 --model tiny --output_format ass --output_dir /tmp/generate/clips/
+whisper /tmp/generate/clips/narration.mp3 --model tiny --output_format srt --word_timestamps True --max_words_per_line 5 --output_dir /tmp/generate/clips/
 ```
 
 ### 7. Ensamblar video (FFmpeg)
