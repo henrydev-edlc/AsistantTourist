@@ -36,6 +36,8 @@ Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se respo
 - Sin auth de usuario en el MVP: el webhook se protege con la firma de Meta. Auth JWT, usuarios y admin quedan fuera del MVP
 - Estructura: `src/{routers,services,schemas,models,core,utils}`, entrada en `src/main.py`. Todo el código vive en `src/`
 - MVP sin Redis: el webhook procesa en background con `BackgroundTasks` de FastAPI
+- Migraciones con Alembic (`alembic/` y `alembic.ini` en la raíz)
+- `core/llm.py` lee los prompts de `.claude/agents/<nombre>.md` (sin frontmatter) como system prompt
 - Dependencias en `requirements.txt` (app) y `requirements-dev.txt` (pytest, ruff); la config de ruff y pytest está en `pyproject.toml`. Plantilla de variables en `.env.example`
 - Deploy en Fly.io: `turismo-bot-staging` y `turismo-bot` (prod). Faltan `Dockerfile` y `fly.toml`
 - Herramientas externas: `ffmpeg`/`ffprobe`, `whisper`, `edge-tts`, `aws` cli, `jq`, `bc`. `bash scripts/check_deps.sh` verifica que estén instaladas y que las env vars existan
@@ -65,7 +67,6 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 ## Pendiente por decidir
 
 - `borrador/` tiene `video-composer.md`, `sender.md` y `qc-gate.md` (lógica de los servicios en código); se pasan a `src/` cuando se indique
-- Cómo carga `src/` los prompts de `.claude/agents/`
 - Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
 - Los archivos de `src/` están vacíos

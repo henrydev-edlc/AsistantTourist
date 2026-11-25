@@ -134,7 +134,7 @@ Fix: ruff check --fix src/
 
 -   No hagas deploy a `prod` sin confirmación explícita del usuario.
 
--   No ejecutes migraciones de DB durante el deploy.
+-   No ejecutes migraciones de DB durante el deploy. Las corre Fly con el `release_command` (`alembic upgrade head`) definido en `fly.toml`.
 
 -   No reinicies workers manualmente. Fly.io lo hace solo.
 

@@ -67,36 +67,66 @@ Cada agente LLM tiene su prompt en `.claude/agents/<nombre>.md` y un wrapper en 
 
 ## Datos (Supabase Postgres)
 
-SQLAlchemy 2.0 async sobre Supabase Postgres, conexión por `DATABASE_URL` (driver `asyncpg`).
+SQLAlchemy 2.0 async sobre Supabase Postgres, conexión por `DATABASE_URL` (driver `asyncpg`). Las tablas se crean y cambian con migraciones de Alembic (`alembic/`).
 
 | Tabla | Para qué |
 |---|---|
-| Mensajes procesados | Una fila por `wamid` (único). Si Meta reenvía el webhook, no se generan dos videos (ADR-005). Además sirve de log de peticiones: teléfono, texto, estado del pipeline, URL del video, error y timestamps |
+| `messages` (`models/message.py`) | Una fila por `wamid` (único). Si Meta reenvía el webhook, no se generan dos videos (ADR-005). Además sirve de log de peticiones: teléfono, texto, estado del pipeline, URL del video, error y timestamps |
 | `locations` | Existe `models/location.py`, pero su uso en el MVP está por decidir (ADR-002) |
 
 ## Capas de `src/`
 
 ```text
 src/
-├── main.py            app FastAPI, registro de routers, handler global de excepciones
-├── config.py          variables de entorno
-├── dependencies.py    dependencias de FastAPI (sesión de DB, etc.)
-├── routers/           HTTP delgado
-│   ├── webhook.py     GET/POST /webhook (por crear)
-│   ├── health.py
-│   ├── locations.py   depende de la decisión sobre la tabla locations
-│   └── auth.py        fuera del MVP
-├── services/          lógica de negocio
-│   ├── intent_service.py, location_matcher_service.py, script_service.py   (por crear)
-│   ├── video_service.py, qc_service.py, whatsapp_service.py              (por crear)
+├── main.py                 app FastAPI, routers, handler global de excepciones
+├── config.py               settings (pydantic-settings) con todas las env vars
+├── dependencies.py         get_db (sesión async por request)
+├── routers/                HTTP delgado
+│   ├── webhook.py          GET/POST /webhook (por crear)
+│   ├── health.py           /health y /health/ready
+│   ├── locations.py        depende de la decisión sobre la tabla locations
+│   └── auth.py             fuera del MVP
+├── services/               lógica de negocio (sin FastAPI)
+│   ├── pipeline_service.py          orquesta los pasos 1-6 y actualiza el mensaje (por crear)
+│   ├── message_service.py           dedup por wamid, alta y estado del mensaje (por crear)
+│   ├── intent_service.py            wrapper de intent-parser (por crear)
+│   ├── location_matcher_service.py  wrapper de location-matcher (por crear)
+│   ├── script_service.py            wrapper de script-writer (por crear)
+│   ├── video_service.py             Pexels, Edge TTS, Whisper, compose.sh, R2 (por crear)
+│   ├── qc_service.py                ffprobe (por crear)
+│   ├── whatsapp_service.py          envío de video y texto (por crear)
 │   ├── location_service.py
-│   └── user_service.py   fuera del MVP
-├── schemas/           Pydantic (request/response)
-├── models/            SQLAlchemy (user.py fuera del MVP)
-├── core/              database, exceptions (security.py fuera del MVP)
+│   └── user_service.py              fuera del MVP
+├── schemas/                Pydantic
+│   ├── webhook.py          payload de Meta (por crear)
+│   ├── agents.py           salidas de los 3 agentes: Intent, Places, Script (por crear)
+│   ├── location.py
+│   └── user.py             fuera del MVP
+├── models/                 SQLAlchemy
+│   ├── base.py
+│   ├── message.py          tabla messages: mensajes procesados, wamid único (por crear)
+│   ├── location.py
+│   └── user.py             fuera del MVP
+├── core/
+│   ├── database.py         engine y sesión async (asyncpg → Supabase)
+│   ├── security.py         verificación de x-hub-signature-256 (HMAC con WHATSAPP_APP_SECRET)
+│   ├── llm.py              cliente de Claude; carga los prompts de .claude/agents/ (por crear)
+│   └── exceptions.py       excepciones de dominio
 ├── utils/
-└── tests/             pytest (por crear)
+│   └── pagination.py
+└── tests/                  pytest (por crear)
+    ├── conftest.py
+    ├── unit/               mocks de Claude, Pexels, TTS y FFmpeg
+    └── integration/        FFmpeg real, @pytest.mark.integration
+
+alembic/                    migraciones (por crear), con alembic.ini en la raíz
 ```
+
+Cómo se conectan las capas:
+
+- `routers/webhook.py`: `core/security` valida la firma → `message_service` revisa y registra el `wamid` → `BackgroundTasks` corre `pipeline_service.run(message_id)`.
+- `pipeline_service`: llama a los 6 services en orden, guarda estado y error en la fila del mensaje y corta en las dos ramas (`is_tourism: false`, QC falla).
+- Wrappers LLM: `core/llm` lee `.claude/agents/<nombre>.md`, quita el frontmatter, lo usa como system prompt, llama a Claude y el wrapper valida la respuesta contra `schemas/agents.py`.
 
 Las convenciones de cada capa están en `.claude/rules/`. La lógica de `video_service`, `qc_service` y `whatsapp_service` está en borradores en `borrador/` hasta pasarla a código.
 
@@ -125,7 +155,8 @@ Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 ## Despliegue y ejecución
 
 - **Fly.io**: `turismo-bot-staging` y `turismo-bot` (prod), con la skill `/deploy`.
-- **Imagen**: Python 3.12 más las herramientas locales y el modelo `tiny` de Whisper. Todavía no hay Dockerfile.
+- **Imagen**: Python 3.12 más las herramientas locales, el modelo `tiny` de Whisper y `.claude/agents/` (de ahí `core/llm.py` lee los prompts). Todavía no hay Dockerfile.
+- **Migraciones**: `alembic upgrade head` como `release_command` de Fly, que corre antes de cada deploy.
 - **Procesamiento**: `BackgroundTasks` en el mismo proceso que la API (ADR-005). Cada video usa `/tmp/clips/{request_id}` y lo borra al terminar.
 - **Recursos**: los videos simultáneos compiten por CPU y RAM (FFmpeg y Whisper) en la misma máquina.
 - **Reinicios**: un deploy o reinicio corta los videos en curso y el usuario no recibe respuesta (ADR-005).
@@ -140,14 +171,13 @@ Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 
 - Qué se responde al usuario si el QC falla o el pipeline truena.
 - Para qué sirve la tabla `locations` (ADR-002).
-- Cómo carga `src/` los prompts de `.claude/agents/`.
 - Límite de videos simultáneos por máquina.
 - Cuánto tiempo se guardan los MP4 en R2 (regla de borrado del bucket).
-- Dockerfile y tamaño de la VM en Fly.
+- Dockerfile (debe copiar `.claude/agents/`), `fly.toml` (con el `release_command` de Alembic) y tamaño de la VM en Fly.
 
 ## Fuera del MVP
 
 - Redis y cola externa (ADR-005)
 - RAG de lugares (ADR-002)
 - TTS premium (ADR-003)
-- Auth JWT, usuarios y panel de admin (`routers/auth.py`, `models/user.py`, `services/user_service.py`, `core/security.py`)
+- Auth JWT, usuarios y panel de admin (`routers/auth.py`, `models/user.py`, `schemas/user.py`, `services/user_service.py`)
