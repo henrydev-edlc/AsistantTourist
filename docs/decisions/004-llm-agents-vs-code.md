@@ -22,4 +22,4 @@ El pipeline tiene seis pasos. Había que decidir cuáles los hace un LLM y cuál
 - ✅ Las credenciales de Meta, Pexels y R2 viven en `config.py` y nunca pasan por un modelo
 - ✅ Menor costo y latencia por mensaje
 - ⚠️ Los tres agentes LLM necesitan un wrapper en Python que valide el JSON y aplique límites (se testea el wrapper, no el prompt)
-- ⚠️ La lógica y los límites de los antiguos agentes `video-composer`, `sender` y `qc-gate` hay que pasarlos a código (borradores en `borrador/`)
+- ⚠️ La lógica y los límites de los antiguos agentes `video-composer`, `sender` y `qc-gate` se pasaron a `video_service.py`, `whatsapp_service.py` y `qc_service.py` (los borradores siguen en el historial de git)

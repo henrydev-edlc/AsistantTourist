@@ -1,0 +1,83 @@
+"""Salidas de los 3 agentes LLM. Los wrappers en services/ validan contra estos schemas."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from src.config import (
+    DEFAULT_COUNT,
+    DEFAULT_DURATION,
+    MAX_COUNT,
+    MAX_DURATION,
+    MIN_COUNT,
+    MIN_DURATION,
+    WORDS_PER_SECOND,
+)
+
+PlaceType = Literal["natural", "cultural", "gastronómico", "general"]
+PlaceCategory = Literal["arqueológico", "natural", "urbano", "gastronómico", "histórico"]
+
+
+def clamp(value: int, minimum: int, maximum: int) -> int:
+    return max(minimum, min(maximum, value))
+
+
+class Intent(BaseModel):
+    """Salida de intent-parser. count y duration se ajustan a los límites del pipeline."""
+
+    is_tourism: bool
+    location: str | None = None
+    type: PlaceType | None = None
+    count: int | None = None
+    duration: int | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def apply_defaults_and_limits(self) -> "Intent":
+        if not self.is_tourism:
+            return self
+        if not self.location:
+            self.is_tourism = False
+            self.reason = self.reason or "sin ubicación"
+            return self
+        self.type = self.type or "general"
+        self.count = clamp(self.count or DEFAULT_COUNT, MIN_COUNT, MAX_COUNT)
+        self.duration = clamp(self.duration or DEFAULT_DURATION, MIN_DURATION, MAX_DURATION)
+        return self
+
+
+class Place(BaseModel):
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    category: PlaceCategory
+    keywords_pexels: list[str] = Field(min_length=1, max_length=3)
+
+    @field_validator("keywords_pexels")
+    @classmethod
+    def strip_keywords(cls, keywords: list[str]) -> list[str]:
+        cleaned = [keyword.strip() for keyword in keywords if keyword.strip()]
+        if not cleaned:
+            raise ValueError("keywords_pexels vacías")
+        return cleaned
+
+
+class Places(BaseModel):
+    """Salida de location-matcher."""
+
+    location: str | None
+    places: list[Place]
+    warning: str | None = None
+
+
+class Script(BaseModel):
+    """Salida de script-writer. word_count y estimated_duration se recalculan del texto."""
+
+    narration: str = Field(min_length=1)
+    word_count: int = 0
+    estimated_duration: float = 0.0
+
+    @model_validator(mode="after")
+    def recalculate_counts(self) -> "Script":
+        self.word_count = len(self.narration.split())
+        self.estimated_duration = round(self.word_count / WORDS_PER_SECOND, 1)
+        return self

@@ -11,13 +11,13 @@ Antes del paso 1, `routers/webhook.py` valida la firma (`x-hub-signature-256`; 4
 | 1 | intent-parser | LLM (Haiku) | `services/intent_service.py` | Mensaje → `{is_tourism, location, type, count, duration, reason}` | ~0.3s |
 | 2 | location-matcher | LLM (Sonnet) | `services/location_matcher_service.py` | Intent → `places[{name, description, category, keywords_pexels}]` | ~2s |
 | 3 | script-writer | LLM (Sonnet) | `services/script_service.py` | Lugares + duración → `{narration, word_count, estimated_duration}` | ~1.5s |
-| 4 | Video | Código | `services/video_service.py` | Lugares + narración → MP4 en R2 | ~10-20s |
+| 4 | Video | Código | `services/video_service.py` | Lugares + narración → MP4 local (`compose_video`) | ~10-20s |
 | 5 | QC | Código | `services/qc_service.py` | Ruta MP4 + duración → `{pass, duration, audio_ok, file_size_mb, reason}` | ~0.5s |
-| 6 | Envío | Código | `services/whatsapp_service.py` | URL R2 + teléfono → `{sent, message_id, status}` | ~2s |
+| 6 | Envío | Código | `services/video_service.py` + `services/whatsapp_service.py` | MP4 → R2 (`upload_video`) → URL + teléfono → `wamid` del envío | ~3s |
 
 Tiempo total estimado: 15-30 segundos.
 
-Estado: los módulos de `src/` aún no existen. Los prompts de los pasos 1-3 están en `.claude/agents/`; la lógica de los pasos 4-6 está en `borrador/` hasta pasarla a código.
+Estado: los módulos existen en `src/services/` y `pipeline_service.py` los orquesta. Los prompts de los pasos 1-3 están en `.claude/agents/`. El QC corre sobre el MP4 local, antes de subirlo a R2.
 
 ## Ramas del flujo
 
@@ -46,7 +46,7 @@ Estado: los módulos de `src/` aún no existen. Los prompts de los pasos 1-3 est
     - cada clip dura duration / N: se recorta si es largo, se congela el último frame si es corto
     - scale + pad a 1080x1920, concat directo (sin crossfade)
     - audio de narration.mp3, captions quemados, corte final en `duration`
-4e. Subir a R2 → URL pública
+4e. Subir a R2 → URL pública (`upload_video`, después de pasar el QC del paso 5)
 ```
 
 Cada petición usa su propio directorio de trabajo (`/tmp/clips/{request_id}`) para que dos videos simultáneos no se pisen, y lo borra al terminar.

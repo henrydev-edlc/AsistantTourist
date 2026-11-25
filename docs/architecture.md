@@ -26,10 +26,10 @@ Meta WhatsApp Cloud API
 │         └─ is_tourism: false ──► whatsapp_service (texto) ── fin   │
 │    [2] location_matcher_service ───────────────► Claude API        │
 │    [3] script_service ─────────────────────────► Claude API        │
-│    [4] video_service ──► Pexels, Edge TTS, Whisper,                │
-│                          scripts/compose.sh, R2                    │
-│    [5] qc_service (ffprobe)                                        │
-│         └─ falla ──► no se envía nada ── fin                       │
+│    [4] video_service ──► Pexels, Edge TTS, Whisper, compose.sh     │
+│    [5] qc_service (ffprobe sobre el MP4 local)                     │
+│         └─ falla ──► no se sube ni se envía ── fin                 │
+│    [4b] video_service.upload_video ────────────► R2                │
 │    [6] whatsapp_service (video por link de R2) ───► Meta API       │
 │                                                                    │
 │    Estado y errores de cada mensaje ───────────► Supabase          │
@@ -82,38 +82,39 @@ src/
 ├── config.py               settings (pydantic-settings) con todas las env vars
 ├── dependencies.py         get_db (sesión async por request)
 ├── routers/                HTTP delgado
-│   ├── webhook.py          GET/POST /webhook (por crear)
+│   ├── webhook.py          GET/POST /webhook
 │   ├── health.py           /health y /health/ready
 │   ├── locations.py        depende de la decisión sobre la tabla locations
 │   └── auth.py             fuera del MVP
 ├── services/               lógica de negocio (sin FastAPI)
-│   ├── pipeline_service.py          orquesta los pasos 1-6 y actualiza el mensaje (por crear)
-│   ├── message_service.py           dedup por wamid, alta y estado del mensaje (por crear)
-│   ├── intent_service.py            wrapper de intent-parser (por crear)
-│   ├── location_matcher_service.py  wrapper de location-matcher (por crear)
-│   ├── script_service.py            wrapper de script-writer (por crear)
-│   ├── video_service.py             Pexels, Edge TTS, Whisper, compose.sh, R2 (por crear)
-│   ├── qc_service.py                ffprobe (por crear)
-│   ├── whatsapp_service.py          envío de video y texto (por crear)
+│   ├── pipeline_service.py          orquesta los pasos 1-6 y actualiza el mensaje
+│   ├── message_service.py           dedup por wamid, alta y estado del mensaje
+│   ├── intent_service.py            wrapper de intent-parser
+│   ├── location_matcher_service.py  wrapper de location-matcher
+│   ├── script_service.py            wrapper de script-writer
+│   ├── video_service.py             Pexels, Edge TTS, Whisper, compose.sh, R2
+│   ├── qc_service.py                ffprobe
+│   ├── whatsapp_service.py          envío de video y texto
 │   ├── location_service.py
 │   └── user_service.py              fuera del MVP
 ├── schemas/                Pydantic
-│   ├── webhook.py          payload de Meta (por crear)
-│   ├── agents.py           salidas de los 3 agentes: Intent, Places, Script (por crear)
+│   ├── webhook.py          payload de Meta
+│   ├── agents.py           salidas de los 3 agentes: Intent, Places, Script
 │   ├── location.py
 │   └── user.py             fuera del MVP
 ├── models/                 SQLAlchemy
 │   ├── base.py
-│   ├── message.py          tabla messages: mensajes procesados, wamid único (por crear)
+│   ├── message.py          tabla messages: mensajes procesados, wamid único
 │   ├── location.py
 │   └── user.py             fuera del MVP
 ├── core/
 │   ├── database.py         engine y sesión async (asyncpg → Supabase)
 │   ├── security.py         verificación de x-hub-signature-256 (HMAC con WHATSAPP_APP_SECRET)
-│   ├── llm.py              cliente de Claude; carga los prompts de .claude/agents/ (por crear)
+│   ├── llm.py              cliente de Claude; carga los prompts de .claude/agents/
 │   └── exceptions.py       excepciones de dominio
 ├── utils/
-│   └── pagination.py
+│   ├── pagination.py
+│   └── process.py          corre ffmpeg, ffprobe, whisper, edge-tts y aws sin bloquear
 └── tests/                  pytest (por crear)
     ├── conftest.py
     ├── unit/               mocks de Claude, Pexels, TTS y FFmpeg
@@ -128,7 +129,7 @@ Cómo se conectan las capas:
 - `pipeline_service`: llama a los 6 services en orden, guarda estado y error en la fila del mensaje y corta en las dos ramas (`is_tourism: false`, QC falla).
 - Wrappers LLM: `core/llm` lee `.claude/agents/<nombre>.md`, quita el frontmatter, lo usa como system prompt, llama a Claude y el wrapper valida la respuesta contra `schemas/agents.py`.
 
-Las convenciones de cada capa están en `.claude/rules/`. La lógica de `video_service`, `qc_service` y `whatsapp_service` está en borradores en `borrador/` hasta pasarla a código.
+Las convenciones de cada capa están en `.claude/rules/`.
 
 ## Scripts
 

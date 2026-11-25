@@ -1,0 +1,183 @@
+"""Paso 4: clips de Pexels + Edge TTS + Whisper + scripts/compose.sh, y subida a R2.
+
+Se divide en dos funciones para que el QC (paso 5) revise el MP4 local antes de subirlo:
+`compose_video()` deja el MP4 en el workdir y `upload_video()` lo sube y da la URL pública.
+"""
+
+import logging
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+from src.config import FALLBACK_PEXELS_KEYWORD, MAX_VIDEO_BYTES, REENCODE_CRF, get_settings
+from src.core.exceptions import ExternalServiceError, VideoGenerationError
+from src.schemas.agents import Place
+from src.utils.process import run_command
+
+logger = logging.getLogger(__name__)
+
+PEXELS_SEARCH_URL = "https://api.pexels.com/videos/search"
+OUTPUT_NAME = "output.mp4"
+
+
+@dataclass
+class ComposedVideo:
+    path: Path
+    clips_used: int
+    has_captions: bool
+
+
+def get_workdir(request_id: str) -> Path:
+    return get_settings().WORK_DIR / request_id
+
+
+def cleanup_workdir(request_id: str) -> None:
+    """Borra solo el workdir de esta petición; otras pueden estar corriendo."""
+    shutil.rmtree(get_workdir(request_id), ignore_errors=True)
+
+
+async def search_pexels_clip(client: httpx.AsyncClient, keyword: str) -> str | None:
+    """URL de un clip vertical para la keyword, o None si no hay resultados."""
+    response = await client.get(
+        PEXELS_SEARCH_URL,
+        params={"query": keyword, "orientation": "portrait", "per_page": 1, "size": "small"},
+        headers={"Authorization": get_settings().PEXELS_API_KEY},
+    )
+    if response.status_code != 200:
+        logger.error(f"Pexels respondió {response.status_code} para {keyword!r}")
+        return None
+    videos = response.json().get("videos") or []
+    if not videos:
+        return None
+    files = videos[0].get("video_files") or []
+    portrait = [file for file in files if file.get("height", 0) >= file.get("width", 0)]
+    chosen = (portrait or files or [None])[0]
+    return chosen.get("link") if chosen else None
+
+
+async def download_clips(places: list[Place], workdir: Path) -> int:
+    """Descarga un clip por lugar como 0.mp4, 1.mp4, ... sin huecos. Devuelve cuántos bajó."""
+    clip_index = 0
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+        for place in places:
+            for keyword in [*place.keywords_pexels, FALLBACK_PEXELS_KEYWORD]:
+                try:
+                    url = await search_pexels_clip(client, keyword)
+                    if url is None:
+                        continue
+                    response = await client.get(url)
+                    response.raise_for_status()
+                except httpx.HTTPError as error:
+                    logger.error(f"Falló Pexels para {keyword!r}: {error}")
+                    continue
+                (workdir / f"{clip_index}.mp4").write_bytes(response.content)
+                clip_index += 1
+                break
+            else:
+                logger.warning(f"Sin clip para {place.name}; se omite")
+    if clip_index == 0:
+        raise ExternalServiceError("Pexels no devolvió ningún clip")
+    return clip_index
+
+
+async def generate_narration_audio(narration: str, workdir: Path) -> Path:
+    audio_path = workdir / "narration.mp3"
+    result = await run_command(
+        "edge-tts",
+        "--voice",
+        get_settings().TTS_VOICE,
+        "--text",
+        narration,
+        "--write-media",
+        str(audio_path),
+        timeout_seconds=120,
+    )
+    if not result.is_success or not audio_path.is_file() or audio_path.stat().st_size < 10_000:
+        raise VideoGenerationError(f"Edge TTS no generó audio: {result.stderr.strip()[:300]}")
+    return audio_path
+
+
+async def generate_captions(audio_path: Path, workdir: Path) -> bool:
+    """Genera narration.ass con Whisper. Si falla, se sigue sin captions."""
+    result = await run_command(
+        "whisper",
+        str(audio_path),
+        "--model",
+        get_settings().WHISPER_MODEL,
+        "--language",
+        "es",
+        "--output_format",
+        "ass",
+        "--output_dir",
+        str(workdir),
+        timeout_seconds=300,
+    )
+    has_captions = result.is_success and (workdir / "narration.ass").is_file()
+    if not has_captions:
+        logger.warning(f"Whisper falló, video sin captions: {result.stderr.strip()[:300]}")
+    return has_captions
+
+
+async def run_compose(workdir: Path, duration: int, output: Path, crf: int | None = None) -> None:
+    extra_env = {"CRF": str(crf)} if crf is not None else None
+    result = await run_command(
+        "bash",
+        str(get_settings().COMPOSE_SCRIPT),
+        str(workdir),
+        str(duration),
+        str(output),
+        extra_env=extra_env,
+        timeout_seconds=300,
+    )
+    if not result.is_success or not output.is_file():
+        last_lines = "\n".join(result.stderr.strip().splitlines()[-5:])
+        raise VideoGenerationError(f"compose.sh falló: {last_lines}")
+
+
+async def compose_video(
+    request_id: str, places: list[Place], narration: str, duration: int
+) -> ComposedVideo:
+    """Genera el MP4 en el workdir de la petición. No lo sube."""
+    workdir = get_workdir(request_id)
+    workdir.mkdir(parents=True, exist_ok=True)
+
+    clips_used = await download_clips(places, workdir)
+    audio_path = await generate_narration_audio(narration, workdir)
+    has_captions = await generate_captions(audio_path, workdir)
+
+    output = workdir / OUTPUT_NAME
+    await run_compose(workdir, duration, output)
+    if output.stat().st_size > MAX_VIDEO_BYTES:
+        logger.info(f"Video de {request_id} pasa de 16MB; se re-codifica con CRF={REENCODE_CRF}")
+        await run_compose(workdir, duration, output, crf=REENCODE_CRF)
+
+    return ComposedVideo(path=output, clips_used=clips_used, has_captions=has_captions)
+
+
+async def upload_video(video_path: Path, filename: str) -> str:
+    """Sube el MP4 a R2 con el aws cli y devuelve la URL pública."""
+    settings = get_settings()
+    key = f"videos/{filename}"
+    result = await run_command(
+        "aws",
+        "s3",
+        "cp",
+        str(video_path),
+        f"s3://{settings.R2_BUCKET}/{key}",
+        "--endpoint-url",
+        f"https://{settings.R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+        "--region",
+        "auto",
+        "--content-type",
+        "video/mp4",
+        extra_env={
+            "AWS_ACCESS_KEY_ID": settings.R2_ACCESS_KEY_ID,
+            "AWS_SECRET_ACCESS_KEY": settings.R2_SECRET_ACCESS_KEY,
+        },
+        timeout_seconds=120,
+    )
+    if not result.is_success:
+        raise ExternalServiceError(f"Falló la subida a R2: {result.stderr.strip()[:300]}")
+    return f"https://{settings.R2_PUBLIC_BUCKET}/{key}"

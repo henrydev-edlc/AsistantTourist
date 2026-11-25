@@ -1,0 +1,62 @@
+"""Configuración de la app: variables de entorno y constantes del pipeline."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # WhatsApp Cloud API (Meta)
+    WHATSAPP_TOKEN: str
+    WHATSAPP_PHONE_ID: str
+    WHATSAPP_APP_SECRET: str
+    WHATSAPP_VERIFY_TOKEN: str
+    WHATSAPP_API_VERSION: str = "v21.0"
+
+    # API de Claude
+    ANTHROPIC_API_KEY: str
+    INTENT_MODEL: str = "claude-haiku-5-5"
+    MATCHER_MODEL: str = "claude-sonnet-5-5"
+    SCRIPT_MODEL: str = "claude-sonnet-5-5"
+
+    # Pexels
+    PEXELS_API_KEY: str
+
+    # Cloudflare R2
+    R2_BUCKET: str
+    R2_ACCOUNT_ID: str
+    R2_PUBLIC_BUCKET: str
+    R2_ACCESS_KEY_ID: str
+    R2_SECRET_ACCESS_KEY: str
+
+    # Supabase Postgres (postgresql+asyncpg://...)
+    DATABASE_URL: str
+
+    # Pipeline
+    TTS_VOICE: str = "es-MX-DaliaNeural"
+    WHISPER_MODEL: str = "tiny"
+    WORK_DIR: Path = Path("/tmp/clips")
+    AGENTS_DIR: Path = PROJECT_ROOT / ".claude" / "agents"
+    COMPOSE_SCRIPT: Path = PROJECT_ROOT / "scripts" / "compose.sh"
+
+
+# Límites del pipeline (docs/pipeline.md)
+MIN_COUNT, MAX_COUNT, DEFAULT_COUNT = 1, 5, 5
+MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 15, 45, 25
+WORDS_PER_SECOND = 2.7
+DURATION_TOLERANCE_SECONDS = 3.0
+MAX_VIDEO_BYTES = 16 * 1024 * 1024
+MIN_VIDEO_BYTES = 1024 * 1024
+VIDEO_WIDTH, VIDEO_HEIGHT = 1080, 1920
+REENCODE_CRF = 28
+FALLBACK_PEXELS_KEYWORD = "travel mexico"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

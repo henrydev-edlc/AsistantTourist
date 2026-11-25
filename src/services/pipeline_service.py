@@ -1,0 +1,93 @@
+"""Orquesta los 6 pasos del pipeline para un mensaje y guarda su estado en Supabase.
+
+Corre en background (BackgroundTasks), así que abre su propia sesión de DB y nunca
+lanza excepciones hacia afuera: el webhook ya respondió 200 a Meta.
+"""
+
+import logging
+import uuid
+
+from src.core.database import async_session_maker
+from src.core.exceptions import AppError
+from src.models.message import MessageStatus
+from src.services import (
+    intent_service,
+    location_matcher_service,
+    message_service,
+    qc_service,
+    script_service,
+    video_service,
+    whatsapp_service,
+)
+
+logger = logging.getLogger(__name__)
+
+NOT_TOURISM_REPLY = (
+    '¡Hola! Escríbeme un estado o ciudad de México (por ejemplo, "Chiapas" o '
+    '"playas en Oaxaca") y te mando un video con sus lugares turísticos.'
+)
+
+
+async def run(message_id: uuid.UUID) -> None:
+    request_id = str(message_id)
+    async with async_session_maker() as db:
+        message = await message_service.get_message(db, message_id)
+        await message_service.update_status(db, message, MessageStatus.PROCESSING)
+        try:
+            # 1. intent-parser
+            intent = await intent_service.parse_intent(message.text)
+            if not intent.is_tourism:
+                await whatsapp_service.send_text(message.phone, NOT_TOURISM_REPLY)
+                await message_service.update_status(
+                    db, message, MessageStatus.NOT_TOURISM, error=intent.reason
+                )
+                return
+            location = intent.location or ""
+            duration = intent.duration or 0
+
+            # 2. location-matcher
+            places = await location_matcher_service.match_places(intent)
+
+            # 3. script-writer
+            script = await script_service.write_script(location, places.places, duration)
+
+            # 4. video (local)
+            video = await video_service.compose_video(
+                request_id, places.places, script.narration, duration
+            )
+
+            # 5. QC antes de que el video salga
+            qc_result = await qc_service.check_video(video.path, duration)
+            if not qc_result.is_pass:
+                # Qué responderle al usuario está pendiente de decidir: por ahora nada.
+                await message_service.update_status(
+                    db,
+                    message,
+                    MessageStatus.QC_FAILED,
+                    location=location,
+                    error=qc_result.reason,
+                )
+                return
+
+            # 4b. subida a R2 y 6. envío
+            video_url = await video_service.upload_video(video.path, f"{request_id}.mp4")
+            await whatsapp_service.send_video(message.phone, video_url)
+            await message_service.update_status(
+                db, message, MessageStatus.SENT, location=location, video_url=video_url
+            )
+            logger.info(f"Video enviado para {location} (mensaje {request_id})")
+
+        except AppError as error:
+            logger.error(f"Pipeline falló para mensaje {request_id}: {error.message}")
+            await db.rollback()
+            await message_service.update_status(
+                db, message, MessageStatus.FAILED, error=error.message
+            )
+        except Exception as error:
+            logger.exception(f"Error inesperado en el pipeline del mensaje {request_id}")
+            await db.rollback()
+            await message_service.update_status(
+                db, message, MessageStatus.FAILED, error=f"Error inesperado: {error}"
+            )
+        finally:
+            video_service.cleanup_workdir(request_id)

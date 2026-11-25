@@ -14,11 +14,11 @@ Cada mensaje de WhatsApp pasa por seis pasos, en orden (detalle en `docs/pipelin
 | `location-matcher` | Elige los lugares | intent → `places[]` con `keywords_pexels` |
 | `script-writer` | Escribe la narración (~2.7 palabras/s) | places + duration → `narration` |
 
-**Código en `src/services/`** (por crear; los borradores de lógica están en `borrador/` hasta pasarlos):
+**Código en `src/services/`** (orquestados por `pipeline_service.py`):
 
 | Servicio | Qué hace |
 |---|---|
-| `video_service.py` | Clips de Pexels + Edge TTS + Whisper + `scripts/compose.sh` + subida a R2 |
+| `video_service.py` | Clips de Pexels + Edge TTS + Whisper + `scripts/compose.sh`; sube a R2 después del QC |
 | `qc_service.py` | Verifica el MP4 con ffprobe (duración ±3s, audio, 1080x1920, ≤16MB) |
 | `whatsapp_service.py` | Envía el video por WhatsApp Cloud API con `link` |
 
@@ -66,8 +66,7 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 
 ## Pendiente por decidir
 
-- `borrador/` tiene `video-composer.md`, `sender.md` y `qc-gate.md` (lógica de los servicios en código); se pasan a `src/` cuando se indique
 - Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
-- Los archivos de `src/` están vacíos
+- Faltan `src/tests/`, `alembic/` (migración de `messages` y `locations`), `Dockerfile` y `fly.toml`
 - Agentes `db-migration` y `security-auditor` y skill `add-location`: se borraron; se crean cuando se definan
