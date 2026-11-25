@@ -28,6 +28,7 @@ class Message(TimestampMixin, Base):
     status: Mapped[MessageStatus] = mapped_column(
         Enum(MessageStatus, name="message_status", values_callable=lambda e: [m.value for m in e]),
         default=MessageStatus.RECEIVED,
+        server_default=MessageStatus.RECEIVED.value,
     )
     location: Mapped[str | None] = mapped_column(String(120))
     video_url: Mapped[str | None] = mapped_column(Text)

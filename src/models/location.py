@@ -14,4 +14,4 @@ class Location(TimestampMixin, Base):
     state: Mapped[str] = mapped_column(String(100), index=True)
     category: Mapped[str] = mapped_column(String(50))
     description: Mapped[str] = mapped_column(Text)
-    keywords_pexels: Mapped[list[str]] = mapped_column(JSON, default=list)
+    keywords_pexels: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")

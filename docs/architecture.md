@@ -120,7 +120,7 @@ src/
     ├── unit/               mocks de Claude, Pexels, TTS y FFmpeg
     └── integration/        FFmpeg real, @pytest.mark.integration
 
-alembic/                    migraciones (por crear), con alembic.ini en la raíz
+alembic/                    migraciones (0001: messages y locations), con alembic.ini en la raíz
 ```
 
 Cómo se conectan las capas:
