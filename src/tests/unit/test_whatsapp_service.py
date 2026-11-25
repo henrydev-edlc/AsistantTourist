@@ -81,3 +81,23 @@ async def test_whatsapp_connection_error_raises(meta_api):
     meta_api["responses"] = [httpx.ConnectError("sin red")]
     with pytest.raises(ExternalServiceError):
         await whatsapp_service.send_text("52155", "hola")
+
+
+@pytest.mark.parametrize(
+    ("phone", "expected"),
+    [
+        ("5215512345678", "525512345678"),
+        ("525512345678", "525512345678"),
+        ("14155550123", "14155550123"),
+        ("5215512", "5215512"),
+    ],
+    ids=["mx_con_1", "mx_sin_1", "otro_pais", "mx_corto"],
+)
+def test_whatsapp_normalize_recipient_strips_mexico_mobile_1(phone, expected):
+    assert whatsapp_service.normalize_recipient(phone) == expected
+
+
+async def test_whatsapp_send_text_to_mexican_mobile_drops_1(meta_api):
+    meta_api["responses"] = [ok_response()]
+    await whatsapp_service.send_text("5215512345678", "hola")
+    assert json.loads(meta_api["requests"][0].content)["to"] == "525512345678"

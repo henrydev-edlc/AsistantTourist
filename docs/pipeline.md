@@ -13,7 +13,7 @@ Antes del paso 1, `routers/webhook.py` valida la firma (`x-hub-signature-256`; 4
 | 3 | script-writer | LLM (Sonnet) | `services/script_service.py` | Lugares + duración → `{narration, word_count, estimated_duration}` | ~1.5s |
 | 4 | Video | Código | `services/video_service.py` | Lugares + narración → MP4 local (`compose_video`) | ~10-20s |
 | 5 | QC | Código | `services/qc_service.py` | Ruta MP4 + duración → `{pass, duration, audio_ok, file_size_mb, reason}` | ~0.5s |
-| 6 | Envío | Código | `services/video_service.py` + `services/whatsapp_service.py` | MP4 → R2 (`upload_video`) → URL + teléfono → `wamid` del envío | ~3s |
+| 6 | Envío | Código | `services/video_service.py` + `services/whatsapp_service.py` | MP4 → R2 (`upload_video`) → URL + teléfono (celulares de México sin el 1: `521…` → `52…`) → `wamid` del envío | ~3s |
 
 Tiempo total estimado: 15-30 segundos.
 
