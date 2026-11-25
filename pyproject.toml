@@ -1,0 +1,16 @@
+# Solo configuración de herramientas. Las dependencias están en requirements*.txt.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["src/tests"]
+asyncio_mode = "auto"
+markers = [
+    "integration: usa herramientas reales (FFmpeg, Whisper); correr con -m integration",
+]

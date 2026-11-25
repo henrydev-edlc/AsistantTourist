@@ -23,7 +23,7 @@ bash scripts/check_deps.sh
 
 - ❌ Si falta alguna herramienta → "Dependencias: falta {herramienta}. Instala con: {comando}". Reportar y parar.
 - ❌ Si falta `PEXELS_API_KEY` → "Dependencias: falta PEXELS_API_KEY". Reportar y parar.
-- ⚠️ Si solo faltan variables de WhatsApp o R2 → continuar (este check no envía a WhatsApp y R2 es opcional).
+- ⚠️ Si solo faltan `ANTHROPIC_API_KEY`, `DATABASE_URL` o variables de WhatsApp o R2 → avisar y continuar (este check no usa Claude, la DB ni WhatsApp, y R2 es opcional).
 
 ### Paso 1: Pexels
 
@@ -84,13 +84,14 @@ bash scripts/compose.sh /tmp/check {duration} /tmp/check/output.mp4
 ### Paso 5: R2 (opcional, solo si las credenciales existen)
 
 ```bash
-aws s3 cp /tmp/check/output.mp4 s3://{R2_BUCKET}/test/check.mp4 \
-  --endpoint-url https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com --region auto
+AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+aws s3 cp /tmp/check/output.mp4 s3://${R2_BUCKET}/test/check.mp4 \
+  --endpoint-url https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com --region auto
 ```
 
--   ✅ Si devuelve 200 → "R2: OK"
+-   ✅ Si el comando termina con código 0 → "R2: OK"
 
--   ⚠️ Si las credenciales no están configuradas → "R2: skip (no hay credenciales)"
+-   ⚠️ Si falta alguna de `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` o `R2_SECRET_ACCESS_KEY` → "R2: skip (no hay credenciales)"
 
 -   ❌ Si falla con credenciales → "R2: {error}"
 

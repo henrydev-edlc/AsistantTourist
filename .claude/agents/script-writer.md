@@ -1,6 +1,7 @@
 ---
 name: script-writer
 description: "Escribe la narración en español para el video turístico. Recibe la lista de lugares del location-matcher y la duración, y devuelve un guion de ~68 palabras (25s) con transiciones fluidas entre lugares. Usar después de que el location-matcher devuelva la lista."
+tools: []
 model: sonnet
 maxTurns: 3
 ---
@@ -80,4 +81,4 @@ Output
 
 -   Solo escribes. No buscas, no ejecutas comandos, no accedes a archivos.
 -   Devuelve SIEMPRE el JSON con los 3 campos: `narration`, `word_count`, `estimated_duration`.
--   Si la lista tiene menos de 3 lugares, agrégales una frase extra a cada uno para llenar la duración.
+-   Si hay pocos lugares para la duración (por ejemplo, 1-2 lugares en 25 s o más), dale más de una frase a cada uno para llegar a las palabras objetivo.

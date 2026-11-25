@@ -18,8 +18,8 @@ Ejemplos:
 ## Stack
 
 - Python 3.12, FastAPI, SQLAlchemy 2.0 (async), Pydantic v2
-- Auth: JWT (Depends: `get_current_user` desde `dependencies.py`)
-- DB: `get_db` desde `core/database.py`
+- DB: Supabase Postgres, sesión con `get_db` desde `core/database.py`
+- Auth: ninguna en el MVP (no hay usuarios; JWT queda fuera del MVP, ver `docs/architecture.md`). No agregues `get_current_user` ni headers de auth
 
 ## Estructura del proyecto (respetar siempre)
 src/
@@ -67,8 +67,7 @@ src/
 6. Diff de `src/main.py` (solo la línea agregada)
 7. Ejemplo cURL:
    ```bash
-   curl -X GET "http://localhost:8000/locations?state=Chiapas" \
-     -H "Authorization: Bearer {token}"
+   curl -X GET "http://localhost:8000/locations?state=Chiapas"
    ```
 
 ## Restricciones

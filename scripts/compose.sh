@@ -9,7 +9,7 @@
 #   narration.ass       captions (opcional)
 #
 # Cada clip dura duracion/N: se recorta si es más largo y se congela el último
-# frame si es más corto. Lo usan video-composer, generate-video y check-pipeline.
+# frame si es más corto. Lo usan src/services/video_service.py y las skills generate-video y check-pipeline.
 set -euo pipefail
 
 WORKDIR=${1:?Uso: compose.sh <workdir> <duracion> <output.mp4>}

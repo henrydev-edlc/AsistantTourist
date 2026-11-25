@@ -32,10 +32,12 @@ Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se respo
 
 ## Stack
 
-- Python 3.12, FastAPI, SQLAlchemy 2.0 (async), Pydantic v2, auth JWT
+- Python 3.12, FastAPI, SQLAlchemy 2.0 (async) sobre Supabase Postgres, Pydantic v2
+- Sin auth de usuario en el MVP: el webhook se protege con la firma de Meta. Auth JWT, usuarios y admin quedan fuera del MVP
 - Estructura: `src/{routers,services,schemas,models,core,utils}`, entrada en `src/main.py`. Todo el código vive en `src/`
 - MVP sin Redis: el webhook procesa en background con `BackgroundTasks` de FastAPI
-- Deploy en Fly.io: `turismo-bot-staging` y `turismo-bot` (prod)
+- Dependencias en `requirements.txt` (app) y `requirements-dev.txt` (pytest, ruff); la config de ruff y pytest está en `pyproject.toml`. Plantilla de variables en `.env.example`
+- Deploy en Fly.io: `turismo-bot-staging` y `turismo-bot` (prod). Faltan `Dockerfile` y `fly.toml`
 - Herramientas externas: `ffmpeg`/`ffprobe`, `whisper`, `edge-tts`, `aws` cli, `jq`, `bc`. `bash scripts/check_deps.sh` verifica que estén instaladas y que las env vars existan
 - `.mcp.json` vacío a propósito en el MVP: el pipeline llama a las APIs desde Python y no necesita servidores MCP
 
@@ -43,7 +45,7 @@ Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se respo
 
 Deben definirse en `src/config.py`:
 
-`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, `PEXELS_API_KEY`, `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_PUBLIC_BUCKET`
+`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_PUBLIC_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `DATABASE_URL`
 
 Nunca imprimas ni commitees sus valores.
 
@@ -63,8 +65,8 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 ## Pendiente por decidir
 
 - `borrador/` tiene `video-composer.md`, `sender.md` y `qc-gate.md` (lógica de los servicios en código); se pasan a `src/` cuando se indique
-- Cómo carga `src/` los prompts de `.claude/agents/` y la variable de la API key de Claude en `config.py`
+- Cómo carga `src/` los prompts de `.claude/agents/`
 - Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
-- `src/config.py`, `src/main.py`, `core/exceptions.py` y `docs/` están vacíos
-- Sin definir: agentes `db-migration` y `security-auditor`, y skill `add-location`
+- Los archivos de `src/` están vacíos
+- Agentes `db-migration` y `security-auditor` y skill `add-location`: se borraron; se crean cuando se definan

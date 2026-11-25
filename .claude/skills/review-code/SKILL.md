@@ -11,7 +11,7 @@ model: sonnet
 `/review-code [archivo | directorio | "último commit"]`
 
 Ejemplos:
-- `/review-code src/routers/auth.py`
+- `/review-code src/routers/webhook.py`
 - `/review-code src/services/`
 - `/review-code último commit`
 

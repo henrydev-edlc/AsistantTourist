@@ -1,6 +1,6 @@
 # ADR-001: Usar FastAPI
 
-**Fecha:** 2025-11-24
+**Fecha:** 2026-11-24
 **Estado:** Aceptado
 
 ## Contexto

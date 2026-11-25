@@ -1,73 +1,153 @@
 # Arquitectura
 
-Bot de WhatsApp que responde con un video vertical de lugares turísticos de México. Un solo servicio FastAPI en Fly.io; todo el código vive en `src/`.
+Bot de WhatsApp que responde con un video vertical (1080x1920) de lugares turísticos de México. Es un solo servicio FastAPI en Fly.io y todo el código vive en `src/`.
+
+Detalle de cada paso y sus límites: [`pipeline.md`](pipeline.md). Decisiones: [`decisions/`](decisions/) (ADR 001-005).
 
 ## Diagrama
 
 ```text
 Usuario (WhatsApp)
+    │ mensaje
+    ▼
+Meta WhatsApp Cloud API
+    │ POST /webhook
+    ▼
+┌────────────────────────────────────────────────────────────────────┐
+│  FastAPI (Fly.io)                                                  │
+│                                                                    │
+│  routers/webhook.py                                                │
+│    1. valida x-hub-signature-256 ── inválida ──► 401               │
+│    2. ¿wamid ya está en Supabase? ── sí ──► 200 y no hace nada     │
+│    3. responde 200 y lanza el pipeline con BackgroundTasks         │
+│                                                                    │
+│  Pipeline (en background)                                          │
+│    [1] intent_service ─────────────────────────► Claude API        │
+│         └─ is_tourism: false ──► whatsapp_service (texto) ── fin   │
+│    [2] location_matcher_service ───────────────► Claude API        │
+│    [3] script_service ─────────────────────────► Claude API        │
+│    [4] video_service ──► Pexels, Edge TTS, Whisper,                │
+│                          scripts/compose.sh, R2                    │
+│    [5] qc_service (ffprobe)                                        │
+│         └─ falla ──► no se envía nada ── fin                       │
+│    [6] whatsapp_service (video por link de R2) ───► Meta API       │
+│                                                                    │
+│    Estado y errores de cada mensaje ───────────► Supabase          │
+└────────────────────────────────────────────────────────────────────┘
     │
     ▼
-Meta WhatsApp Cloud API ── POST /webhook
-    │
-    ▼
-┌──────────────────────────────────────────────────────────┐
-│  FastAPI (Fly.io)                                        │
-│                                                          │
-│  routers/webhook.py     valida firma, responde 200       │
-│       │                 y procesa en background          │
-│       ▼                                                  │
-│  ── LLM (API de Claude) ──────────────────────────────   │
-│  services/intent_service.py            intent-parser     │
-│  services/location_matcher_service.py  location-matcher  │
-│  services/script_service.py            script-writer     │
-│  ── Código ───────────────────────────────────────────   │
-│  services/video_service.py   Pexels + Edge TTS +         │
-│                              Whisper + FFmpeg + R2       │
-│  services/qc_service.py      ffprobe                     │
-│  services/whatsapp_service.py  Meta API (envío)          │
-└──────────────────────────────────────────────────────────┘
-    │
-    ▼
-Usuario recibe el video en WhatsApp
+Usuario recibe el video (WhatsApp lo descarga de R2)
 ```
 
-## Dos tipos de componentes
+## Endpoints
 
-| Tipo | Componentes | Por qué |
+| Método | Ruta | Qué hace |
 |---|---|---|
-| **LLM** (3) | intent-parser, location-matcher, script-writer | Tareas de lenguaje: interpretar, elegir lugares, escribir |
-| **Código** (3) | video, qc, whatsapp | Pasos fijos y deterministas; con código son más baratos, rápidos y testeables (ver ADR-004) |
+| `GET` | `/webhook` | Verificación de Meta: si `hub.verify_token` coincide con `WHATSAPP_VERIFY_TOKEN`, devuelve `hub.challenge`; si no, 403 |
+| `POST` | `/webhook` | Valida la firma (401 si falta o es inválida). Con firma válida responde siempre 200 y procesa en background |
+| `GET` | `/health` | `{"status": "ok"}` si la app está viva |
+| `GET` | `/health/ready` | Verifica la conexión a Supabase (readiness probe) |
 
-Cada agente LLM tiene su prompt en `.claude/agents/<nombre>.md` y un wrapper en `services/` que llama a la API, valida el JSON de respuesta y aplica defaults y límites. Los tests prueban el wrapper, no el prompt (`.claude/rules/testing.md`).
+Ninguno lleva auth de usuario: la seguridad del webhook es la firma de Meta (`WHATSAPP_APP_SECRET`). Las convenciones están en `.claude/rules/api-conventions.md`.
+
+## Componentes del pipeline
+
+| # | Componente | Tipo | Modelo | Módulo | Responsabilidad |
+|---|---|---|---|---|---|
+| 1 | intent-parser | LLM | Haiku | `services/intent_service.py` | Decide si es turismo y extrae `location, type, count, duration` |
+| 2 | location-matcher | LLM | Sonnet | `services/location_matcher_service.py` | Elige los lugares y sus `keywords_pexels` |
+| 3 | script-writer | LLM | Sonnet | `services/script_service.py` | Escribe la narración (~2.7 palabras/s) |
+| 4 | video | Código | — | `services/video_service.py` | Clips, voz, captions, ensamblado y subida a R2 |
+| 5 | qc | Código | — | `services/qc_service.py` | Verifica el MP4 con ffprobe |
+| 6 | whatsapp | Código | — | `services/whatsapp_service.py` | Envía el video (`link`) o un texto por la Cloud API |
+
+Los pasos de lenguaje los hace un LLM y los pasos fijos se hacen con código, porque así son más baratos, rápidos y testeables, y las credenciales nunca pasan por un modelo (ADR-004).
+
+Cada agente LLM tiene su prompt en `.claude/agents/<nombre>.md` y un wrapper en `services/` que llama a la API de Claude, valida el JSON de respuesta y aplica defaults y límites. Los tests prueban el wrapper, no el prompt (`.claude/rules/testing.md`).
+
+## Datos (Supabase Postgres)
+
+SQLAlchemy 2.0 async sobre Supabase Postgres, conexión por `DATABASE_URL` (driver `asyncpg`).
+
+| Tabla | Para qué |
+|---|---|
+| Mensajes procesados | Una fila por `wamid` (único). Si Meta reenvía el webhook, no se generan dos videos (ADR-005). Además sirve de log de peticiones: teléfono, texto, estado del pipeline, URL del video, error y timestamps |
+| `locations` | Existe `models/location.py`, pero su uso en el MVP está por decidir (ADR-002) |
 
 ## Capas de `src/`
 
 ```text
 src/
-├── main.py          app FastAPI, registro de routers
-├── config.py        variables de entorno
-├── dependencies.py  get_current_user, etc.
-├── routers/         HTTP delgado (health, auth, locations; webhook por crear)
-├── services/        lógica de negocio y wrappers de agentes
-├── schemas/         Pydantic (request/response)
-├── models/          SQLAlchemy
-├── core/            database, security, exceptions
-└── utils/
+├── main.py            app FastAPI, registro de routers, handler global de excepciones
+├── config.py          variables de entorno
+├── dependencies.py    dependencias de FastAPI (sesión de DB, etc.)
+├── routers/           HTTP delgado
+│   ├── webhook.py     GET/POST /webhook (por crear)
+│   ├── health.py
+│   ├── locations.py   depende de la decisión sobre la tabla locations
+│   └── auth.py        fuera del MVP
+├── services/          lógica de negocio
+│   ├── intent_service.py, location_matcher_service.py, script_service.py   (por crear)
+│   ├── video_service.py, qc_service.py, whatsapp_service.py              (por crear)
+│   ├── location_service.py
+│   └── user_service.py   fuera del MVP
+├── schemas/           Pydantic (request/response)
+├── models/            SQLAlchemy (user.py fuera del MVP)
+├── core/              database, exceptions (security.py fuera del MVP)
+├── utils/
+└── tests/             pytest (por crear)
 ```
 
-Las convenciones de cada capa están en `.claude/rules/`.
+Las convenciones de cada capa están en `.claude/rules/`. La lógica de `video_service`, `qc_service` y `whatsapp_service` está en borradores en `borrador/` hasta pasarla a código.
 
-## Servicios externos
+## Scripts
 
-| Servicio | Uso | Credencial |
+| Script | Uso |
+|---|---|
+| `scripts/compose.sh <workdir> <duracion> <output.mp4>` | Ensambla el video con FFmpeg. Lo llaman `video_service.py` y las skills `/generate-video` y `/check-pipeline` |
+| `scripts/check_deps.sh` | Comprueba que estén las herramientas y las variables de entorno (nunca imprime valores) |
+
+## Servicios externos y credenciales
+
+| Servicio | Uso | Variables |
 |---|---|---|
-| Meta WhatsApp Cloud API | Recibir mensajes y enviar el video | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET` |
-| API de Claude | Los 3 agentes LLM | pendiente en `config.py` |
+| Meta WhatsApp Cloud API | Recibir mensajes, verificar el webhook y enviar video o texto | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` |
+| API de Claude | Los 3 agentes LLM | `ANTHROPIC_API_KEY` |
 | Pexels | Clips de stock | `PEXELS_API_KEY` |
-| Cloudflare R2 | Hospeda el MP4 (WhatsApp lo descarga por URL) | `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_PUBLIC_BUCKET` |
-| Edge TTS | Voz de la narración | ninguna |
+| Cloudflare R2 | Hospeda el MP4 (WhatsApp lo descarga por URL) | `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_PUBLIC_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
+| Supabase | Base de datos Postgres | `DATABASE_URL` |
+| Edge TTS | Voz de la narración (`es-MX-DaliaNeural`) | ninguna |
+
+Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
+
+**Herramientas locales** (deben estar en la imagen): `ffmpeg`, `ffprobe`, `whisper`, `edge-tts`, `aws` cli (para subir a R2), `jq` y `bc`.
+
+## Despliegue y ejecución
+
+- **Fly.io**: `turismo-bot-staging` y `turismo-bot` (prod), con la skill `/deploy`.
+- **Imagen**: Python 3.12 más las herramientas locales y el modelo `tiny` de Whisper. Todavía no hay Dockerfile.
+- **Procesamiento**: `BackgroundTasks` en el mismo proceso que la API (ADR-005). Cada video usa `/tmp/clips/{request_id}` y lo borra al terminar.
+- **Recursos**: los videos simultáneos compiten por CPU y RAM (FFmpeg y Whisper) en la misma máquina.
+- **Reinicios**: un deploy o reinicio corta los videos en curso y el usuario no recibe respuesta (ADR-005).
+
+## Errores y logs
+
+- Los services lanzan excepciones de `core/exceptions.py`, nunca `HTTPException`. Los routers o el handler global de `main.py` las traducen a status HTTP.
+- Como el webhook ya respondió 200, un fallo en el pipeline se registra en el log con contexto y en la fila del mensaje en Supabase, y no se reintenta.
+- Nunca se loguean tokens, llaves ni el contenido de las variables de entorno.
+
+## Pendiente por decidir
+
+- Qué se responde al usuario si el QC falla o el pipeline truena.
+- Para qué sirve la tabla `locations` (ADR-002).
+- Cómo carga `src/` los prompts de `.claude/agents/`.
+- Límite de videos simultáneos por máquina.
+- Cuánto tiempo se guardan los MP4 en R2 (regla de borrado del bucket).
+- Dockerfile y tamaño de la VM en Fly.
 
 ## Fuera del MVP
 
-Redis y cola externa (ADR-005), RAG de lugares (ADR-002), TTS premium (ADR-003).
+- Redis y cola externa (ADR-005)
+- RAG de lugares (ADR-002)
+- TTS premium (ADR-003)
+- Auth JWT, usuarios y panel de admin (`routers/auth.py`, `models/user.py`, `services/user_service.py`, `core/security.py`)

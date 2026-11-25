@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: "Deploya la aplicación a producción: corre tests, verifica build, sube a Fly.io y verifica health check. Usar cuando quieras hacer deploy a staging o producción."
+description: "Deploya la aplicación a staging o producción: corre tests, verifica build, sube a Fly.io y verifica health check. Usar cuando quieras hacer deploy a staging o producción."
 disable-model-invocation: true
 allowed-tools: Bash, Read
 model: sonnet
@@ -16,6 +16,12 @@ model: sonnet
 Si no se especifica, asume `staging`.
 
 ## Pasos (ejecutar en orden, detenerse en el primero que falle)
+
+### 0. Archivos de deploy
+
+Verificar que existan `Dockerfile` y `fly.toml` en la raíz.
+
+-   ❌ Si falta alguno → "Deploy cancelado. Falta {archivo}; todavía no está configurado el deploy."
 
 ### 1. Tests
 

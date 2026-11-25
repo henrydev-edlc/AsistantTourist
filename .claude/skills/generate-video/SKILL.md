@@ -32,13 +32,23 @@ Con la location, count y type (default: general), selecciona los lugares. Para c
 
 
 ### 3. Escribir narración
-Con los lugares y la duración, escribe la narración en español (~3.2 palabras/segundo). Tono: guía turístico, entusiasta pero natural.
+Con los lugares y la duración, escribe la narración en español (~2.7 palabras/segundo: palabras objetivo = `duration × 2.7`, 25 s ≈ 68). Tono: guía turístico, entusiasta pero natural.
 
 ### 4. Descargar clips de Pexels
+Para cada lugar, en orden, con `i` = 0, 1, 2...:
+
 ```bash
 curl -s "https://api.pexels.com/videos/search?query={keyword}&orientation=portrait&per_page=1&size=small" \
-  -H "Authorization: {PEXELS_API_KEY}" | jq -r '.videos[0].video_files[0].link' | xargs -I{} curl -L -o /tmp/generate/clips/{i}.mp4 "{}" 
+  -H "Authorization: ${PEXELS_API_KEY}" | jq -r '.videos[0].video_files[0].link // empty'
 ```
+
+Si devuelve una URL, descárgala:
+
+```bash
+curl -sL -o /tmp/generate/clips/{i}.mp4 "{url}"
+```
+
+Fallback: si una keyword no da resultados, prueba la siguiente keyword del lugar; si ninguna funciona, usa "travel mexico". Numera los clips de forma consecutiva (0, 1, 2...) sin huecos.
 
 ### 5. Generar audio (Edge TTS)
 ```bash

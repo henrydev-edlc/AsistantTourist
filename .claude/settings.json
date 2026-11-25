@@ -1,1 +1,43 @@
-{}
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "permissions": {
+      "allow": [
+        "Bash(pytest:*)",
+        "Bash(ruff check:*)",
+        "Bash(bash scripts/check_deps.sh)",
+        "Bash(bash scripts/compose.sh:*)",
+        "Bash(ffprobe:*)",
+        "Bash(edge-tts:*)",
+        "Bash(whisper:*)",
+        "Bash(jq:*)",
+        "Bash(mkdir -p /tmp/check)",
+        "Bash(mkdir -p /tmp/output /tmp/generate/clips)",
+        "Bash(rm -rf /tmp/check/)",
+        "Bash(rm -rf /tmp/generate/clips/)",
+        "Bash(curl -s http://localhost:8000/:*)",
+        "Bash(curl -s -X POST http://localhost:8000/webhook:*)",
+        "Bash(curl -s \"https://api.pexels.com/videos/search:*)",
+        "Bash(curl -sL -o /tmp/check/:*)",
+        "Bash(aws s3 cp /tmp/check/output.mp4 s3://:*)",
+        "Bash(fly status:*)",
+        "Bash(fly logs:*)",
+        "Bash(fly deploy --remote-only --app turismo-bot-staging)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)",
+        "Bash(git log:*)"
+      ],
+      "ask": [
+        "Bash(fly deploy --remote-only --app turismo-bot)",
+        "Bash(fly secrets:*)",
+        "Bash(aws s3 rm:*)",
+        "Bash(git push:*)"
+      ],
+      "deny": [
+        "Read(./.env)",
+        "Read(./.env.*)",
+        "Bash(cat .env:*)",
+        "Bash(printenv:*)",
+        "Bash(env)"
+      ]
+    }
+  }

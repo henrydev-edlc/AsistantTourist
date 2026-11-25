@@ -1,6 +1,6 @@
 # ADR-002: Conocimiento de Claude en vez de RAG
 
-**Fecha:** 2025-11-24
+**Fecha:** 2026-11-24
 **Estado:** Aceptado
 
 ## Contexto
@@ -24,5 +24,8 @@ El `location-matcher` necesita saber los lugares turísticos de cada estado de M
 - ⚠️ Si Claude "alucina" un lugar, no hay DB que lo valide
 - Migrar a RAG cuando: necesites ranking propio, keywords fijas, o miles de usuarios
 
+## Nota (2026-11-24)
+La base de datos general del proyecto es Supabase Postgres (ver `docs/architecture.md`); guarda los mensajes procesados (`wamid`). Esto no cambia esta decisión: los lugares siguen saliendo del conocimiento de Claude, y si en el futuro se migra a RAG, pgvector puede vivir en la misma instancia.
+
 ## Pendiente
-`src/` ya tiene `models/location.py` y `routers/locations.py`, y existe la skill `add-location` (agregar lugares a mano a una BD). Falta documentar para qué sirve esa tabla en el MVP (por ejemplo, lugares curados que tienen prioridad sobre lo que genere Claude, o una caché), porque esta decisión dice que no hay base de datos de lugares.
+`src/` ya tiene `models/location.py` y `routers/locations.py`. Falta documentar para qué sirve esa tabla en el MVP (por ejemplo, lugares curados que tienen prioridad sobre lo que genere Claude, o una caché), porque esta decisión dice que no hay base de datos de lugares.

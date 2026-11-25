@@ -4,6 +4,8 @@ Flujo desde que llega un mensaje hasta que el usuario recibe el video. Los tiemp
 
 ## Pasos
 
+Antes del paso 1, `routers/webhook.py` valida la firma (`x-hub-signature-256`; 401 si falla), revisa en Supabase si el `wamid` ya se procesó (si sí, responde 200 y no hace nada), registra el mensaje, responde 200 y lanza el pipeline con `BackgroundTasks`.
+
 | # | Paso | Tipo | Módulo en `src/` | Input → Output | Tiempo |
 |---|------|------|------------------|----------------|--------|
 | 1 | intent-parser | LLM (Haiku) | `services/intent_service.py` | Mensaje → `{is_tourism, location, type, count, duration, reason}` | ~0.3s |
@@ -21,13 +23,13 @@ Estado: los módulos de `src/` aún no existen. Los prompts de los pasos 1-3 est
 
 - `is_tourism: false` (paso 1): el pipeline se corta y se responde con un texto corto pidiendo un estado o ciudad.
 - `qc.pass: false` (paso 5): no se envía el video. Qué se le responde al usuario está por definir.
-- Fallo en cualquier paso: el webhook ya respondió 200 a Meta, así que el error se registra en el log con contexto y no se reintenta solo.
+- Fallo en cualquier paso: el webhook ya respondió 200 a Meta, así que el error se registra en el log con contexto y en la fila del mensaje en Supabase, y no se reintenta solo.
 
 ## Límites
 
 | Parámetro | Valor |
 |---|---|
-| `count` | 1-5 lugares (default 5) |
+| `count` | 1-5 lugares (default 5); el location-matcher devuelve exactamente `count` |
 | `duration` | 15-45 s (default 25) |
 | Palabras de narración | `duration × 2.7` (25 s ≈ 68 palabras); ajustar al medir el audio real |
 | Tamaño del MP4 | ≤ 16 MB (límite de WhatsApp); si se pasa, re-codificar con `CRF=28` |

@@ -1,8 +1,7 @@
 ---
 name: intent-parser
 description: "Extrae la intención del mensaje del usuario: ubicación, tipo de lugar, cantidad y duración del video, y si es una query turística. Usar siempre que llegue un nuevo mensaje de WhatsApp."
-tools:
-  - Read
+tools: []
 model: haiku
 maxTurns: 3
 ---

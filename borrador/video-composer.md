@@ -86,12 +86,13 @@ CRF=28 bash scripts/compose.sh "$WORK" {duration} {output_path}
 Luego sube:
 
 ```bash
+AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
 aws s3 cp {output_path} s3://${R2_BUCKET}/videos/{filename} \
   --endpoint-url https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com \
   --region auto
 ```
 
-Genera la URL pública: `https://{R2_PUBLIC_BUCKET}/{filename}`
+Genera la URL pública: `https://{R2_PUBLIC_BUCKET}/videos/{filename}` (misma ruta que la key subida).
 
 ## Estructura de output
 

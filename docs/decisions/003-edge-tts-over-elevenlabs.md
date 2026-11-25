@@ -1,6 +1,6 @@
 # ADR-003: Edge TTS en vez de ElevenLabs
 
-**Fecha:** 2025-11-24
+**Fecha:** 2026-11-24
 **Estado:** Aceptado
 
 ## Contexto
