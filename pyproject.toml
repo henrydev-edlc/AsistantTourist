@@ -11,6 +11,14 @@ select = ["E", "F", "W", "I", "B", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["src/tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Los de integración no corren por defecto: pytest -m integration
+addopts = "-m 'not integration'"
 markers = [
     "integration: usa herramientas reales (FFmpeg, Whisper); correr con -m integration",
 ]
+
+[tool.coverage.run]
+# SQLAlchemy async corre en greenlets: sin esto no cuenta esas líneas.
+concurrency = ["greenlet", "thread"]
+omit = ["src/tests/*"]

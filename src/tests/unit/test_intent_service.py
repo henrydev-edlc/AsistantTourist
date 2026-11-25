@@ -1,0 +1,93 @@
+from unittest.mock import AsyncMock
+
+import pytest
+
+from src.core.exceptions import AgentResponseError
+from src.services import intent_service
+
+
+@pytest.fixture
+def agent(monkeypatch) -> AsyncMock:
+    mock = AsyncMock()
+    monkeypatch.setattr(intent_service, "call_agent", mock)
+    return mock
+
+
+async def test_intent_parser_detects_tourism_query(agent):
+    agent.return_value = {
+        "is_tourism": True,
+        "location": "Chiapas",
+        "type": "natural",
+        "count": 3,
+        "duration": 30,
+    }
+    intent = await intent_service.parse_intent("3 lugares naturales en Chiapas, 30 segundos")
+    assert (intent.is_tourism, intent.location, intent.type, intent.count, intent.duration) == (
+        True,
+        "Chiapas",
+        "natural",
+        3,
+        30,
+    )
+
+
+async def test_intent_parser_uses_intent_model_with_low_effort(agent):
+    agent.return_value = {"is_tourism": False}
+    await intent_service.parse_intent("hola")
+    assert agent.call_args.kwargs["model"] == "claude-haiku-5-5"
+    assert agent.call_args.kwargs["effort"] == "low"
+
+
+async def test_intent_parser_not_tourism_keeps_reason(agent):
+    agent.return_value = {"is_tourism": False, "reason": "saludo"}
+    intent = await intent_service.parse_intent("hola")
+    assert (intent.is_tourism, intent.reason, intent.count) == (False, "saludo", None)
+
+
+async def test_intent_parser_missing_fields_use_defaults(agent):
+    agent.return_value = {"is_tourism": True, "location": "Oaxaca"}
+    intent = await intent_service.parse_intent("Oaxaca")
+    assert (intent.type, intent.count, intent.duration) == ("general", 5, 25)
+
+
+@pytest.mark.parametrize(
+    ("count", "duration", "expected"),
+    [(10, 60, (5, 45)), (0, 5, (5, 15)), (-2, 10, (1, 15)), (1, 45, (1, 45))],
+    ids=["altos", "cero_usa_default", "negativo", "limites_exactos"],
+)
+async def test_intent_parser_out_of_range_values_are_clamped(agent, count, duration, expected):
+    agent.return_value = {
+        "is_tourism": True,
+        "location": "Yucatán",
+        "count": count,
+        "duration": duration,
+    }
+    intent = await intent_service.parse_intent("Yucatán")
+    assert (intent.count, intent.duration) == expected
+
+
+async def test_intent_parser_tourism_without_location_is_not_tourism(agent):
+    agent.return_value = {"is_tourism": True, "location": None}
+    intent = await intent_service.parse_intent("quiero ir a la playa")
+    assert (intent.is_tourism, intent.reason) == (False, "sin ubicación")
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"location": "Chiapas"},
+        {"is_tourism": True, "location": "Chiapas", "type": "nocturno"},
+        {"is_tourism": True, "location": "Chiapas", "count": "muchos"},
+    ],
+    ids=["falta_is_tourism", "type_invalido", "count_no_numerico"],
+)
+async def test_intent_parser_invalid_json_raises(agent, data):
+    agent.return_value = data
+    with pytest.raises(AgentResponseError):
+        await intent_service.parse_intent("Chiapas")
+
+
+async def test_intent_parser_agent_error_propagates(agent):
+    agent.side_effect = AgentResponseError("intent-parser no devolvió JSON")
+    with pytest.raises(AgentResponseError):
+        await intent_service.parse_intent("Chiapas")

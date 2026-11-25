@@ -68,5 +68,5 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 
 - Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
-- Faltan `src/tests/`, `Dockerfile` y `fly.toml`
+- Faltan `Dockerfile` y `fly.toml`
 - Agentes `db-migration` y `security-auditor` y skill `add-location`: se borraron; se crean cuando se definan

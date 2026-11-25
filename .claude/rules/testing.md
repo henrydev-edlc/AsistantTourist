@@ -31,7 +31,15 @@ paths:
 - `services/`: > 80%
 - `services/video_service.py`: solo integration tests (no unit)
 
-Nota: `services/intent_service.py`, `routers/webhook.py` y `services/video_service.py` aún no existen; son las rutas objetivo.
+Medir con `pytest --cov=src --cov-report=term-missing`.
+
+## Cómo correrlos
+
+- `pytest`: unitarios. `conftest.py` fija env vars falsas antes de importar `src`, así nunca se usa el `.env` real
+- Tests de DB (`db_session`, `db_client`): usan `TEST_DATABASE_URL`, un Postgres desechable (nunca Supabase). Sin ella se saltan:
+  `docker run -d --rm --name pg-test -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:16`
+  `TEST_DATABASE_URL=postgresql+asyncpg://postgres:test@localhost:55432/postgres pytest`
+- `pytest -m integration`: FFmpeg real con medios sintéticos; se salta si falta `ffmpeg`
 
 ## Agentes de Claude
 

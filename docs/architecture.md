@@ -115,9 +115,10 @@ src/
 ├── utils/
 │   ├── pagination.py
 │   └── process.py          corre ffmpeg, ffprobe, whisper, edge-tts y aws sin bloquear
-└── tests/                  pytest (por crear)
+└── tests/                  pytest (unitarios, DB con TEST_DATABASE_URL, integration)
     ├── conftest.py
-    ├── unit/               mocks de Claude, Pexels, TTS y FFmpeg
+    ├── unit/               mocks de Claude, Pexels, WhatsApp, R2 y FFmpeg
+    ├── db/                 Postgres desechable (TEST_DATABASE_URL); se saltan sin ella
     └── integration/        FFmpeg real, @pytest.mark.integration
 
 alembic/                    migraciones (0001: messages y locations), con alembic.ini en la raíz
