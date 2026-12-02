@@ -109,10 +109,10 @@ async def test_pipeline_qc_failure_sends_nothing(mocks):
 
 
 async def test_pipeline_app_error_marks_failed(mocks):
-    mocks.match_places.side_effect = ExternalServiceError("Claude caído")
+    mocks.match_places.side_effect = ExternalServiceError("Gemini caído")
     await pipeline_service.run(MESSAGE_ID)
     status, fields = final_status(mocks)
-    assert status == MessageStatus.FAILED and fields["error"] == "Claude caído"
+    assert status == MessageStatus.FAILED and fields["error"] == "Gemini caído"
     mocks.session.rollback.assert_awaited_once()
 
 

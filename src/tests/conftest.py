@@ -20,7 +20,7 @@ TEST_ENV = {
     "WHATSAPP_PHONE_ID": "1234567890",
     "WHATSAPP_APP_SECRET": "test-app-secret",
     "WHATSAPP_VERIFY_TOKEN": "test-verify-token",
-    "ANTHROPIC_API_KEY": "test-anthropic-key",
+    "GEMINI_API_KEY": "test-gemini-key",
     "PEXELS_API_KEY": "test-pexels-key",
     "R2_BUCKET": "test-bucket",
     "R2_ACCOUNT_ID": "test-account",

@@ -34,7 +34,7 @@ async def test_intent_parser_detects_tourism_query(agent):
 async def test_intent_parser_uses_intent_model_with_low_effort(agent):
     agent.return_value = {"is_tourism": False}
     await intent_service.parse_intent("hola")
-    assert agent.call_args.kwargs["model"] == "claude-haiku-5-5"
+    assert agent.call_args.kwargs["model"] == "gemini-2.5-flash"
     assert agent.call_args.kwargs["effort"] == "low"
 
 

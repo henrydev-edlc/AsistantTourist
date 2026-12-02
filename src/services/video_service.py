@@ -1,4 +1,4 @@
-"""Paso 4: clips de Pexels + Edge TTS + Whisper + scripts/compose.sh, y subida a R2.
+"""Paso 4: clips de Pexels o Pixabay + Edge TTS + Whisper + scripts/compose.sh, y subida a R2.
 
 Se divide en dos funciones para que el QC (paso 5) revise el MP4 local antes de subirlo:
 `compose_video()` deja el MP4 en el workdir y `upload_video()` lo sube y da la URL pública.
@@ -19,6 +19,8 @@ from src.utils.process import run_command
 logger = logging.getLogger(__name__)
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/videos/search"
+PIXABAY_SEARCH_URL = "https://pixabay.com/api/videos/"
+PIXABAY_RENDITIONS = ("medium", "small", "large", "tiny")  # en orden de preferencia
 OUTPUT_NAME = "output.mp4"
 
 
@@ -57,6 +59,44 @@ async def search_pexels_clip(client: httpx.AsyncClient, keyword: str) -> str | N
     return chosen.get("link") if chosen else None
 
 
+async def search_pixabay_clip(client: httpx.AsyncClient, keyword: str) -> str | None:
+    """URL de un clip para la keyword (vertical si hay), o None si no hay resultados.
+
+    Pixabay no filtra por orientación: se piden varios resultados y se prefiere el primero
+    vertical. Si todos son horizontales, compose.sh los ajusta a 1080x1920 con franjas.
+    """
+    response = await client.get(
+        PIXABAY_SEARCH_URL,
+        params={
+            "key": get_settings().PIXABAY_API_KEY,
+            "q": keyword[:100],
+            "per_page": 20,
+            "safesearch": "true",
+        },
+    )
+    if response.status_code != 200:
+        logger.error(f"Pixabay respondió {response.status_code} para {keyword!r}")
+        return None
+    candidates = []
+    for hit in response.json().get("hits") or []:
+        renditions = hit.get("videos") or {}
+        for size in PIXABAY_RENDITIONS:
+            rendition = renditions.get(size) or {}
+            if rendition.get("url"):
+                candidates.append(rendition)
+                break
+    portrait = [item for item in candidates if item.get("height", 0) >= item.get("width", 0)]
+    chosen = (portrait or candidates or [None])[0]
+    return chosen.get("url") if chosen else None
+
+
+async def search_stock_clip(client: httpx.AsyncClient, keyword: str) -> str | None:
+    """Busca en Pexels si hay PEXELS_API_KEY; si no, en Pixabay."""
+    if get_settings().PEXELS_API_KEY:
+        return await search_pexels_clip(client, keyword)
+    return await search_pixabay_clip(client, keyword)
+
+
 async def download_clips(places: list[Place], workdir: Path) -> int:
     """Descarga un clip por lugar como 0.mp4, 1.mp4, ... sin huecos. Devuelve cuántos bajó."""
     clip_index = 0
@@ -64,13 +104,13 @@ async def download_clips(places: list[Place], workdir: Path) -> int:
         for place in places:
             for keyword in [*place.keywords_pexels, FALLBACK_PEXELS_KEYWORD]:
                 try:
-                    url = await search_pexels_clip(client, keyword)
+                    url = await search_stock_clip(client, keyword)
                     if url is None:
                         continue
                     response = await client.get(url)
                     response.raise_for_status()
                 except httpx.HTTPError as error:
-                    logger.error(f"Falló Pexels para {keyword!r}: {error}")
+                    logger.error(f"Falló la búsqueda o descarga del clip para {keyword!r}: {error}")
                     continue
                 (workdir / f"{clip_index}.mp4").write_bytes(response.content)
                 clip_index += 1
@@ -78,7 +118,7 @@ async def download_clips(places: list[Place], workdir: Path) -> int:
             else:
                 logger.warning(f"Sin clip para {place.name}; se omite")
     if clip_index == 0:
-        raise ExternalServiceError("Pexels no devolvió ningún clip")
+        raise ExternalServiceError("No se obtuvo ningún clip de stock (Pexels/Pixabay)")
     return clip_index
 
 

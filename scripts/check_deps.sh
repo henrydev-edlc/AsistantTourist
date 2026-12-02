@@ -18,7 +18,7 @@ declare -A INSTALL=(
 TOOLS=(ffmpeg ffprobe whisper edge-tts aws jq bc)
 ENV_VARS=(
   WHATSAPP_TOKEN WHATSAPP_PHONE_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN
-  ANTHROPIC_API_KEY PEXELS_API_KEY
+  GEMINI_API_KEY
   R2_BUCKET R2_ACCOUNT_ID R2_PUBLIC_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
   DATABASE_URL
 )
@@ -45,6 +45,16 @@ for var in "${ENV_VARS[@]}"; do
     missing=$((missing + 1))
   fi
 done
+
+# Clips de stock: basta con una de las dos.
+if [[ -n "${PEXELS_API_KEY:-}" ]]; then
+  printf '  OK       %s\n' "PEXELS_API_KEY (clips de Pexels)"
+elif [[ -n "${PIXABAY_API_KEY:-}" ]]; then
+  printf '  OK       %s\n' "PIXABAY_API_KEY (clips de Pixabay)"
+else
+  printf '  FALTA    %s\n' "PEXELS_API_KEY o PIXABAY_API_KEY"
+  missing=$((missing + 1))
+fi
 
 echo
 if (( missing > 0 )); then

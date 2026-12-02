@@ -22,11 +22,11 @@ Meta WhatsApp Cloud API
 │    3. responde 200 y lanza el pipeline con BackgroundTasks         │
 │                                                                    │
 │  Pipeline (en background)                                          │
-│    [1] intent_service ─────────────────────────► Claude API        │
+│    [1] intent_service ─────────────────────────► Gemini API        │
 │         └─ is_tourism: false ──► whatsapp_service (texto) ── fin   │
-│    [2] location_matcher_service ───────────────► Claude API        │
-│    [3] script_service ─────────────────────────► Claude API        │
-│    [4] video_service ──► Pexels, Edge TTS, Whisper, compose.sh     │
+│    [2] location_matcher_service ───────────────► Gemini API        │
+│    [3] script_service ─────────────────────────► Gemini API        │
+│    [4] video_service ──► Pexels/Pixabay, TTS, Whisper, compose.sh  │
 │    [5] qc_service (ffprobe sobre el MP4 local)                     │
 │         └─ falla ──► no se sube ni se envía ── fin                 │
 │    [4b] video_service.upload_video ────────────► R2                │
@@ -63,7 +63,7 @@ Ninguno lleva auth de usuario: la seguridad del webhook es la firma de Meta (`WH
 
 Los pasos de lenguaje los hace un LLM y los pasos fijos se hacen con código, porque así son más baratos, rápidos y testeables, y las credenciales nunca pasan por un modelo (ADR-004).
 
-Cada agente LLM tiene su prompt en `.claude/agents/<nombre>.md` y un wrapper en `services/` que llama a la API de Claude, valida el JSON de respuesta y aplica defaults y límites. Los tests prueban el wrapper, no el prompt (`.claude/rules/testing.md`).
+Cada agente LLM tiene su prompt en `.claude/agents/<nombre>.md` y un wrapper en `services/` que llama a la API de Gemini, valida el JSON de respuesta y aplica defaults y límites. Los tests prueban el wrapper, no el prompt (`.claude/rules/testing.md`).
 
 ## Datos (Supabase Postgres)
 
@@ -92,7 +92,7 @@ src/
 │   ├── intent_service.py            wrapper de intent-parser
 │   ├── location_matcher_service.py  wrapper de location-matcher
 │   ├── script_service.py            wrapper de script-writer
-│   ├── video_service.py             Pexels, Edge TTS, Whisper, compose.sh, R2
+│   ├── video_service.py             Pexels/Pixabay, Edge TTS, Whisper, compose.sh, R2
 │   ├── qc_service.py                ffprobe
 │   ├── whatsapp_service.py          envío de video y texto
 │   ├── location_service.py
@@ -110,14 +110,14 @@ src/
 ├── core/
 │   ├── database.py         engine y sesión async (asyncpg → Supabase)
 │   ├── security.py         verificación de x-hub-signature-256 (HMAC con WHATSAPP_APP_SECRET)
-│   ├── llm.py              cliente de Claude; carga los prompts de .claude/agents/
+│   ├── llm.py              cliente de Gemini; carga los prompts de .claude/agents/
 │   └── exceptions.py       excepciones de dominio
 ├── utils/
 │   ├── pagination.py
 │   └── process.py          corre ffmpeg, ffprobe, whisper, edge-tts y aws sin bloquear
 └── tests/                  pytest (unitarios, DB con TEST_DATABASE_URL, integration)
     ├── conftest.py
-    ├── unit/               mocks de Claude, Pexels, WhatsApp, R2 y FFmpeg
+    ├── unit/               mocks de Gemini, Pexels/Pixabay, WhatsApp, R2 y FFmpeg
     ├── db/                 Postgres desechable (TEST_DATABASE_URL); se saltan sin ella
     └── integration/        FFmpeg real, @pytest.mark.integration
 
@@ -128,7 +128,7 @@ Cómo se conectan las capas:
 
 - `routers/webhook.py`: `core/security` valida la firma → `message_service` revisa y registra el `wamid` → `BackgroundTasks` corre `pipeline_service.run(message_id)`.
 - `pipeline_service`: llama a los 6 services en orden, guarda estado y error en la fila del mensaje y corta en las dos ramas (`is_tourism: false`, QC falla).
-- Wrappers LLM: `core/llm` lee `.claude/agents/<nombre>.md`, quita el frontmatter, lo usa como system prompt, llama a Claude y el wrapper valida la respuesta contra `schemas/agents.py`.
+- Wrappers LLM: `core/llm` lee `.claude/agents/<nombre>.md`, quita el frontmatter, lo usa como system prompt, llama a Gemini y el wrapper valida la respuesta contra `schemas/agents.py`.
 
 Las convenciones de cada capa están en `.claude/rules/`.
 
@@ -144,8 +144,9 @@ Las convenciones de cada capa están en `.claude/rules/`.
 | Servicio | Uso | Variables |
 |---|---|---|
 | Meta WhatsApp Cloud API | Recibir mensajes, verificar el webhook y enviar video o texto | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` |
-| API de Claude | Los 3 agentes LLM | `ANTHROPIC_API_KEY` |
-| Pexels | Clips de stock | `PEXELS_API_KEY` |
+| API de Gemini | Los 3 agentes LLM | `GEMINI_API_KEY` |
+| Pexels | Clips de stock (preferido) | `PEXELS_API_KEY` |
+| Pixabay | Clips de stock si no hay key de Pexels | `PIXABAY_API_KEY` |
 | Cloudflare R2 | Hospeda el MP4 (WhatsApp lo descarga por URL) | `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_PUBLIC_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
 | Supabase | Base de datos Postgres | `DATABASE_URL` |
 | Edge TTS | Voz de la narración (`es-MX-DaliaNeural`) | ninguna |
@@ -159,7 +160,7 @@ Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 - **Fly.io**: `turismo-bot-staging` y `turismo-bot` (prod), con la skill `/deploy`.
 - **Imagen** (`Dockerfile`): Python 3.12 slim, las herramientas locales, torch solo CPU, el modelo `tiny` de Whisper ya descargado y `.claude/agents/` (de ahí `core/llm.py` lee los prompts). Corre como usuario sin privilegios con 1 worker de uvicorn. `.dockerignore` deja fuera `.env`, `.venv`, `src/tests/` y `docs/`.
 - **`fly.toml`**: la app por defecto es `turismo-bot-staging`; prod solo con `--app turismo-bot`. Región `dfw`, `shared-cpu-2x` con 2 GB, health check en `/health`. `auto_stop_machines = "off"` y `min_machines_running = 1`, porque el pipeline sigue en background después de responder 200 y Fly apagaría la máquina a la mitad. `kill_timeout = 300s` para que un deploy espere a los videos en curso.
-- **Secretos**: las 12 variables de `.env.example` se cargan con `fly secrets set` en cada app; nunca en `fly.toml`.
+- **Secretos**: las variables de `.env` (lista en `src/config.py`) se cargan con `fly secrets set` en cada app; nunca en `fly.toml`.
 - **Migraciones**: `alembic upgrade head` como `release_command` de Fly, que corre antes de cada deploy.
 - **Procesamiento**: `BackgroundTasks` en el mismo proceso que la API (ADR-005). Cada video usa `/tmp/clips/{request_id}` y lo borra al terminar.
 - **Recursos**: los videos simultáneos compiten por CPU y RAM (FFmpeg y Whisper) en la misma máquina.

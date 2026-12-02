@@ -1,21 +1,36 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import anthropic
+import aiohttp
 import httpx
 import pytest
+from google.genai import errors
 
 from src.core import llm
 from src.core.exceptions import AgentResponseError, ExternalServiceError
-from src.tests.fakes import claude_response
+from src.tests.fakes import gemini_response
+
+MODEL = "gemini-2.5-flash"
 
 
 @pytest.fixture
-def create_mock(monkeypatch) -> AsyncMock:
-    create = AsyncMock(return_value=claude_response('{"ok": true}'))
-    fake_client = type("FakeClient", (), {})()
-    fake_client.messages = type("FakeMessages", (), {"create": create})()
+def generate_mock(monkeypatch) -> AsyncMock:
+    generate = AsyncMock(return_value=gemini_response('{"ok": true}'))
+    fake_client = SimpleNamespace(
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+    )
     monkeypatch.setattr(llm, "get_client", lambda: fake_client)
-    return create
+    return generate
+
+
+def test_llm_get_client_sets_timeout_and_retries():
+    llm.get_client.cache_clear()
+    http_options = llm.get_client()._api_client._http_options
+    llm.get_client.cache_clear()
+    assert (http_options.timeout, http_options.retry_options.attempts) == (
+        llm.REQUEST_TIMEOUT_MS,
+        llm.RETRY_ATTEMPTS,
+    )
 
 
 def test_llm_load_prompt_strips_frontmatter():
@@ -47,43 +62,55 @@ def test_llm_parse_json_object_invalid_raises(text):
         llm.parse_json_object(text, "agente")
 
 
-async def test_llm_call_agent_returns_dict(create_mock):
-    result = await llm.call_agent("intent-parser", "hola", model="claude-haiku-5-5")
+async def test_llm_call_agent_returns_dict(generate_mock):
+    result = await llm.call_agent("intent-parser", "hola", model=MODEL)
     assert result == {"ok": True}
 
 
-async def test_llm_call_agent_haiku_has_no_fallback(create_mock):
-    await llm.call_agent("intent-parser", "hola", model="claude-haiku-5-5", effort="low")
-    request = create_mock.call_args.kwargs
-    assert "extra_body" not in request and request["output_config"] == {"effort": "low"}
+async def test_llm_call_agent_sends_system_prompt_and_json_mode(generate_mock):
+    await llm.call_agent("intent-parser", "hola", model=MODEL, max_tokens=1000)
+    kwargs = generate_mock.call_args.kwargs
+    config = kwargs["config"]
+    assert (kwargs["model"], kwargs["contents"]) == (MODEL, "hola")
+    assert config.system_instruction == llm.load_prompt("intent-parser")
+    assert (config.response_mime_type, config.max_output_tokens) == ("application/json", 1000)
 
 
-async def test_llm_call_agent_sonnet_sends_fallback(create_mock):
-    await llm.call_agent("script-writer", "{}", model="claude-sonnet-5-5", effort="medium")
-    request = create_mock.call_args.kwargs
-    assert request["extra_body"] == {"fallbacks": "default"}
-    assert request["extra_headers"] == {"anthropic-beta": llm.FALLBACK_BETA}
+@pytest.mark.parametrize(("effort", "budget"), [("low", 0), ("medium", 1024), ("high", 4096)])
+async def test_llm_call_agent_effort_maps_to_thinking_budget(generate_mock, effort, budget):
+    await llm.call_agent("script-writer", "{}", model=MODEL, effort=effort)
+    config = generate_mock.call_args.kwargs["config"]
+    assert config.thinking_config.thinking_budget == budget
 
 
-@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
-async def test_llm_call_agent_bad_stop_reason_raises(create_mock, stop_reason):
-    create_mock.return_value = claude_response("{}", stop_reason=stop_reason)
+@pytest.mark.parametrize("finish_reason", ["SAFETY", "PROHIBITED_CONTENT", "MAX_TOKENS"])
+async def test_llm_call_agent_bad_finish_reason_raises(generate_mock, finish_reason):
+    generate_mock.return_value = gemini_response("{}", finish_reason=finish_reason)
     with pytest.raises(AgentResponseError):
-        await llm.call_agent("intent-parser", "hola", model="claude-haiku-5-5")
+        await llm.call_agent("intent-parser", "hola", model=MODEL)
 
 
-async def test_llm_call_agent_connection_error_raises_external(create_mock):
-    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
-    create_mock.side_effect = anthropic.APIConnectionError(request=request)
+async def test_llm_call_agent_blocked_prompt_raises(generate_mock):
+    generate_mock.return_value = gemini_response("", block_reason="SAFETY")
+    with pytest.raises(AgentResponseError):
+        await llm.call_agent("intent-parser", "hola", model=MODEL)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ConnectError("sin red"), aiohttp.ClientConnectionError("sin red"), TimeoutError()],
+    ids=["httpx", "aiohttp", "timeout"],
+)
+async def test_llm_call_agent_connection_error_raises_external(generate_mock, error):
+    generate_mock.side_effect = error
     with pytest.raises(ExternalServiceError):
-        await llm.call_agent("intent-parser", "hola", model="claude-haiku-5-5")
+        await llm.call_agent("intent-parser", "hola", model=MODEL)
 
 
 @pytest.mark.parametrize("status_code", [429, 500])
-async def test_llm_call_agent_status_error_raises_external(create_mock, status_code):
-    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
-    response = httpx.Response(status_code, request=request, json={"error": {}})
-    error_class = anthropic.RateLimitError if status_code == 429 else anthropic.InternalServerError
-    create_mock.side_effect = error_class("falló", response=response, body=None)
+async def test_llm_call_agent_status_error_raises_external(generate_mock, status_code):
+    error_class = errors.ClientError if status_code == 429 else errors.ServerError
+    body = {"error": {"code": status_code, "message": "falló", "status": "ERROR"}}
+    generate_mock.side_effect = error_class(status_code, body)
     with pytest.raises(ExternalServiceError):
-        await llm.call_agent("intent-parser", "hola", model="claude-haiku-5-5")
+        await llm.call_agent("intent-parser", "hola", model=MODEL)

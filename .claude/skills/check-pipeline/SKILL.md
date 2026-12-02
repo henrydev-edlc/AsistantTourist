@@ -22,15 +22,24 @@ bash scripts/check_deps.sh
 ```
 
 - ❌ Si falta alguna herramienta → "Dependencias: falta {herramienta}. Instala con: {comando}". Reportar y parar.
-- ❌ Si falta `PEXELS_API_KEY` → "Dependencias: falta PEXELS_API_KEY". Reportar y parar.
-- ⚠️ Si solo faltan `ANTHROPIC_API_KEY`, `DATABASE_URL` o variables de WhatsApp o R2 → avisar y continuar (este check no usa Claude, la DB ni WhatsApp, y R2 es opcional).
+- ❌ Si faltan `PEXELS_API_KEY` y `PIXABAY_API_KEY` → "Dependencias: falta PEXELS_API_KEY o PIXABAY_API_KEY". Reportar y parar.
+- ⚠️ Si solo faltan `GEMINI_API_KEY`, `DATABASE_URL` o variables de WhatsApp o R2 → avisar y continuar (este check no usa Gemini, la DB ni WhatsApp, y R2 es opcional).
 
-### Paso 1: Pexels
+### Paso 1: Clips de stock (Pexels o Pixabay)
+
+Si hay `PEXELS_API_KEY`:
 
 ```bash
 mkdir -p /tmp/check
 curl -s "https://api.pexels.com/videos/search?query={keyword}&orientation=portrait&per_page=1&size=small" \
   -H "Authorization: ${PEXELS_API_KEY}" | jq -r '.videos[0].video_files[0].link // empty'
+```
+
+Si no hay `PEXELS_API_KEY`, usa Pixabay (prefiere un resultado vertical, `height >= width`):
+
+```bash
+curl -s "https://pixabay.com/api/videos/?key=${PIXABAY_API_KEY}&q={keyword}&per_page=20&safesearch=true" \
+  | jq -r '[.hits[].videos.medium | select(.url != "")] | (map(select(.height >= .width)) + .)[0].url // empty'
 ```
 
 Si devuelve una URL, descárgala para usarla en el paso 4:
@@ -39,13 +48,13 @@ Si devuelve una URL, descárgala para usarla en el paso 4:
 curl -sL -o /tmp/check/0.mp4 "{url}"
 ```
 
--   ✅ Si devuelve una URL → reportar "Pexels: OK (url: ...)"
+-   ✅ Si devuelve una URL → reportar "{Pexels|Pixabay}: OK (url: ...)"
 
--   ❌ Si devuelve 401 → "Pexels: API key inválida"
+-   ❌ Si devuelve 401 (Pexels) o 400 "Invalid API key" (Pixabay) → "{proveedor}: API key inválida"
 
--   ❌ Si devuelve 429 → "Pexels: rate limit exceeded"
+-   ❌ Si devuelve 429 → "{proveedor}: rate limit exceeded"
 
--   ❌ Si `videos` es array vacío → "Pexels: sin resultados para '{keyword}'"
+-   ❌ Si `videos` (Pexels) o `hits` (Pixabay) está vacío → "{proveedor}: sin resultados para '{keyword}'"
 
 ### Paso 2: Edge TTS
 

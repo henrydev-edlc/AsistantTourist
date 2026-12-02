@@ -1,11 +1,19 @@
-"""Respuestas falsas de Claude para los tests de los wrappers."""
+"""Respuestas falsas de Gemini para los tests de los wrappers."""
 
 from types import SimpleNamespace
 
 
-def claude_response(text: str, stop_reason: str = "end_turn") -> SimpleNamespace:
+def gemini_response(
+    text: str,
+    finish_reason: str = "STOP",
+    block_reason: str | None = None,
+) -> SimpleNamespace:
+    candidates = (
+        [] if block_reason else [SimpleNamespace(finish_reason=SimpleNamespace(name=finish_reason))]
+    )
     return SimpleNamespace(
-        stop_reason=stop_reason,
-        content=[SimpleNamespace(type="text", text=text)],
-        _request_id="req_test",
+        text=text,
+        candidates=candidates,
+        prompt_feedback=SimpleNamespace(block_reason=block_reason),
+        response_id="resp_test",
     )

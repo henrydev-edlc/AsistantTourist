@@ -39,7 +39,7 @@ Estado: los módulos existen en `src/services/` y `pipeline_service.py` los orqu
 ## Paso 4 en detalle
 
 ```text
-4a. Pexels → 1 clip por lugar (portrait, small), con keyword de respaldo y clip genérico
+4a. Pexels (o Pixabay si no hay `PEXELS_API_KEY`) → 1 clip por lugar (vertical si hay), con keyword de respaldo y clip genérico
 4b. Edge TTS (es-MX-DaliaNeural) → narration.mp3
 4c. Whisper (tiny, es) → narration.srt (captions, máx. 5 palabras; si falla, se sigue sin ellos)
 4d. scripts/compose.sh:
@@ -54,5 +54,5 @@ Cada petición usa su propio directorio de trabajo (`/tmp/clips/{request_id}`) p
 ## Herramientas de desarrollo
 
 - `/generate-video <location>`: corre el pipeline completo local, sin WhatsApp.
-- `/check-pipeline`: prueba Pexels, TTS, Whisper, FFmpeg y R2 por separado.
+- `/check-pipeline`: prueba Pexels/Pixabay, TTS, Whisper, FFmpeg y R2 por separado.
 - `/test-webhook`: simula un mensaje de WhatsApp contra `/webhook` local.

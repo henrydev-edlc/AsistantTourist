@@ -30,7 +30,7 @@ class AgentResponseError(AppError):
 
 
 class ExternalServiceError(AppError):
-    """Falló Pexels, R2, WhatsApp u otra API externa."""
+    """Falló Pexels/Pixabay, R2, WhatsApp u otra API externa."""
 
     status_code = 502
 

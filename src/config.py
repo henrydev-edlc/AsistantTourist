@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -18,14 +19,15 @@ class Settings(BaseSettings):
     WHATSAPP_VERIFY_TOKEN: str
     WHATSAPP_API_VERSION: str = "v21.0"
 
-    # API de Claude
-    ANTHROPIC_API_KEY: str
-    INTENT_MODEL: str = "claude-haiku-5-5"
-    MATCHER_MODEL: str = "claude-sonnet-5-5"
-    SCRIPT_MODEL: str = "claude-sonnet-5-5"
+    # API de Gemini
+    GEMINI_API_KEY: str
+    INTENT_MODEL: str = "gemini-2.5-flash"
+    MATCHER_MODEL: str = "gemini-2.5-flash"
+    SCRIPT_MODEL: str = "gemini-2.5-flash"
 
-    # Pexels
-    PEXELS_API_KEY: str
+    # Clips de stock: se necesita al menos una key. Si hay de Pexels, se usa Pexels.
+    PEXELS_API_KEY: str = ""
+    PIXABAY_API_KEY: str = ""
 
     # Cloudflare R2
     R2_BUCKET: str
@@ -43,6 +45,12 @@ class Settings(BaseSettings):
     WORK_DIR: Path = Path("/tmp/clips")
     AGENTS_DIR: Path = PROJECT_ROOT / ".claude" / "agents"
     COMPOSE_SCRIPT: Path = PROJECT_ROOT / "scripts" / "compose.sh"
+
+    @model_validator(mode="after")
+    def require_stock_video_key(self) -> "Settings":
+        if not (self.PEXELS_API_KEY or self.PIXABAY_API_KEY):
+            raise ValueError("Falta PEXELS_API_KEY o PIXABAY_API_KEY (se necesita al menos una)")
+        return self
 
 
 # Límites del pipeline (docs/pipeline.md)

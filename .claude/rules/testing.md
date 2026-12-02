@@ -20,7 +20,7 @@ paths:
 
 - Un assert lógico por test (puedes tener varios asserts, pero probando una cosa)
 - Tests independientes: no dependen del orden
-- Mockear Claude API en tests (no hacer calls reales)
+- Mockear la API de Gemini en tests (no hacer calls reales)
 - Mockear Pexels, Edge TTS, FFmpeg en tests unitarios
 - Integration tests: sí usan FFmpeg real (marcar con `@pytest.mark.integration`)
 
@@ -41,7 +41,7 @@ Medir con `pytest --cov=src --cov-report=term-missing`.
   `TEST_DATABASE_URL=postgresql+asyncpg://postgres:test@localhost:55432/postgres pytest`
 - `pytest -m integration`: FFmpeg real con medios sintéticos; se salta si falta `ffmpeg`
 
-## Agentes de Claude
+## Agentes LLM
 
 - Se testea el wrapper en Python (el código que llama al agente), no el prompt del agente.
 - El wrapper se prueba con la respuesta del agente mockeada: JSON válido, JSON inválido o con texto extra, campos faltantes, valores fuera de rango (`count > 5`, `duration` fuera de 15-45) y `is_tourism: false`.

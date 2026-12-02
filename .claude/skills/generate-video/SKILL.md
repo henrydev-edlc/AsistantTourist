@@ -22,7 +22,7 @@ Ejemplos:
 ```bash
 mkdir -p /tmp/output /tmp/generate/clips   
 ```
-### 2. Obtener lugares (usar conocimiento de Claude)
+### 2. Obtener lugares (usar conocimiento del LLM)
 
 Con la location, count y type (default: general), selecciona los lugares. Para cada uno genera:
 
@@ -34,12 +34,19 @@ Con la location, count y type (default: general), selecciona los lugares. Para c
 ### 3. Escribir narración
 Con los lugares y la duración, escribe la narración en español (~2.7 palabras/segundo: palabras objetivo = `duration × 2.7`, 25 s ≈ 68). Tono: guía turístico, entusiasta pero natural.
 
-### 4. Descargar clips de Pexels
-Para cada lugar, en orden, con `i` = 0, 1, 2...:
+### 4. Descargar clips (Pexels o Pixabay)
+Para cada lugar, en orden, con `i` = 0, 1, 2... Si hay `PEXELS_API_KEY`:
 
 ```bash
 curl -s "https://api.pexels.com/videos/search?query={keyword}&orientation=portrait&per_page=1&size=small" \
   -H "Authorization: ${PEXELS_API_KEY}" | jq -r '.videos[0].video_files[0].link // empty'
+```
+
+Si no hay `PEXELS_API_KEY`, usa Pixabay (prefiere un resultado vertical, `height >= width`):
+
+```bash
+curl -s "https://pixabay.com/api/videos/?key=${PIXABAY_API_KEY}&q={keyword}&per_page=20&safesearch=true" \
+  | jq -r '[.hits[].videos.medium | select(.url != "")] | (map(select(.height >= .width)) + .)[0].url // empty'
 ```
 
 Si devuelve una URL, descárgala:
@@ -102,6 +109,6 @@ Mantener solo el video final en /tmp/output/.
 - No envíes nada a WhatsApp.
 - No subas a R2.
 - No modifiques código.
-- Si Pexels falla para un clip, usa el fallback. No abortes todo el pipeline.
+- Si Pexels/Pixabay falla para un clip, usa el fallback. No abortes todo el pipeline.
 - Si Edge TTS falla, aborta y reporta.
 - El video SIEMPRE es 1080x1920 (vertical).  

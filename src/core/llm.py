@@ -1,7 +1,7 @@
-"""Cliente de Claude para los agentes LLM.
+"""Cliente de Gemini para los agentes LLM.
 
 Lee el prompt de `.claude/agents/<nombre>.md`, le quita el frontmatter y lo usa como
-system prompt. Devuelve el JSON de la respuesta como dict; la validación contra el
+system instruction. Devuelve el JSON de la respuesta como dict; la validación contra el
 schema la hace cada wrapper en `services/`.
 """
 
@@ -10,7 +10,10 @@ import logging
 import re
 from functools import lru_cache
 
-import anthropic
+import aiohttp
+import httpx
+from google import genai
+from google.genai import errors, types
 
 from src.config import get_settings
 from src.core.exceptions import AgentResponseError, ExternalServiceError
@@ -19,7 +22,12 @@ logger = logging.getLogger(__name__)
 
 FRONTMATTER_PATTERN = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 JSON_OBJECT_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# "effort" se traduce al presupuesto de razonamiento de Gemini 2.5 (0 = sin thinking).
+THINKING_BUDGETS = {"low": 0, "medium": 1024, "high": 4096}
+BLOCKED_FINISH_REASONS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
+# google-genai no tiene timeout ni reintentos por defecto.
+REQUEST_TIMEOUT_MS = 60_000  # por intento
+RETRY_ATTEMPTS = 3  # incluye el intento original; reintenta 408, 429 y 5xx con backoff
 
 
 @lru_cache
@@ -31,8 +39,14 @@ def load_prompt(agent_name: str) -> str:
 
 
 @lru_cache
-def get_client() -> anthropic.AsyncAnthropic:
-    return anthropic.AsyncAnthropic(api_key=get_settings().ANTHROPIC_API_KEY)
+def get_client() -> genai.Client:
+    return genai.Client(
+        api_key=get_settings().GEMINI_API_KEY,
+        http_options=types.HttpOptions(
+            timeout=REQUEST_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(attempts=RETRY_ATTEMPTS),
+        ),
+    )
 
 
 def parse_json_object(text: str, agent_name: str) -> dict:
@@ -57,34 +71,37 @@ async def call_agent(
     max_tokens: int = 4000,
 ) -> dict:
     """Llama al agente y devuelve su respuesta JSON como dict."""
-    request: dict = {
-        "model": model,
-        "max_tokens": max_tokens,
-        "system": load_prompt(agent_name),
-        "messages": [{"role": "user", "content": user_content}],
-        "output_config": {"effort": effort},
-    }
-    if model.startswith("claude-sonnet-5-5"):
-        # Si el clasificador de seguridad rechaza, la API reintenta con otro modelo.
-        request["extra_headers"] = {"anthropic-beta": FALLBACK_BETA}
-        request["extra_body"] = {"fallbacks": "default"}
-
+    config = types.GenerateContentConfig(
+        system_instruction=load_prompt(agent_name),
+        max_output_tokens=max_tokens,  # en Gemini 2.5 incluye los tokens de thinking
+        response_mime_type="application/json",
+        thinking_config=types.ThinkingConfig(thinking_budget=THINKING_BUDGETS[effort]),
+    )
     try:
-        response = await get_client().messages.create(**request)
-    except anthropic.RateLimitError as error:
-        raise ExternalServiceError(f"Claude rate limit en {agent_name}: {error}") from error
-    except anthropic.APIStatusError as error:
+        response = await get_client().aio.models.generate_content(
+            model=model, contents=user_content, config=config
+        )
+    except errors.APIError as error:  # ClientError (4xx, incluye 429) y ServerError (5xx)
         raise ExternalServiceError(
-            f"Claude respondió {error.status_code} en {agent_name}: {error.message}"
+            f"Gemini respondió {error.code} en {agent_name}: {error.message}"
         ) from error
-    except anthropic.APIConnectionError as error:
-        raise ExternalServiceError(f"Sin conexión con Claude en {agent_name}: {error}") from error
+    # Con aiohttp instalado (lo trae edge-tts), google-genai lo usa en vez de httpx para async.
+    except (TimeoutError, httpx.TransportError, aiohttp.ClientError) as error:
+        raise ExternalServiceError(f"Sin conexión con Gemini en {agent_name}: {error}") from error
 
-    if response.stop_reason == "refusal":
-        raise AgentResponseError(f"{agent_name} rechazó la petición (refusal)")
-    if response.stop_reason == "max_tokens":
+    prompt_feedback = response.prompt_feedback
+    if prompt_feedback is not None and prompt_feedback.block_reason:
+        raise AgentResponseError(
+            f"{agent_name}: Gemini bloqueó el prompt ({prompt_feedback.block_reason})"
+        )
+    if not response.candidates:
+        raise AgentResponseError(f"{agent_name}: Gemini no devolvió candidatos")
+    finish_reason = response.candidates[0].finish_reason
+    finish_reason_name = finish_reason.name if finish_reason is not None else ""
+    if finish_reason_name in BLOCKED_FINISH_REASONS:
+        raise AgentResponseError(f"{agent_name} rechazó la petición ({finish_reason_name})")
+    if finish_reason_name == "MAX_TOKENS":
         raise AgentResponseError(f"{agent_name} se quedó sin tokens (max_tokens={max_tokens})")
 
-    text = "".join(block.text for block in response.content if block.type == "text")
-    logger.info(f"Agente {agent_name} respondió (request_id={response._request_id})")
-    return parse_json_object(text, agent_name)
+    logger.info(f"Agente {agent_name} respondió (response_id={response.response_id})")
+    return parse_json_object(response.text or "", agent_name)

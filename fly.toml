@@ -1,6 +1,6 @@
 # Config de Fly.io. La app por defecto es staging a propósito: prod solo con
 # `fly deploy --remote-only --app turismo-bot` (la skill /deploy pide confirmación).
-# Los secretos (las 12 variables de .env.example) van con `fly secrets set`, no aquí.
+# Los secretos (las variables de .env, ver src/config.py) van con `fly secrets set`, no aquí.
 app = "turismo-bot-staging"
 primary_region = "dfw"
 # Al apagar, uvicorn espera a que terminen los videos en curso (hasta 300 s, el máximo de Fly).
