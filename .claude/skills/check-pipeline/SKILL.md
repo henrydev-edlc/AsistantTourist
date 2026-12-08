@@ -59,7 +59,7 @@ curl -sL -o /tmp/check/0.mp4 "{url}"
 ### Paso 2: Edge TTS
 
 ```bash
-echo "Bienvenido a Chiapas. Primero, Palenque. Luego, San Cristóbal. Y para cerrar, Misolha." | edge-tts --voice "es-MX-DaliaNeural" --write-media /tmp/check/narration.mp3
+edge-tts --voice "es-MX-DaliaNeural" --text "Bienvenido a Chiapas. Primero, Palenque. Luego, San Cristóbal. Y para cerrar, Misolha." --write-media /tmp/check/narration.mp3
 ```
 
 -   ✅ Si el archivo existe y pesa > 10KB → "TTS: OK ({size}KB)"

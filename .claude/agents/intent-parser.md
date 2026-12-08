@@ -26,6 +26,7 @@ Tu única tarea: recibir el mensaje del usuario y devolver un JSON con la estruc
 ## Reglas
 
 - `is_tourism`: `true` si el usuario pide recomendaciones, lugares o un video turístico de un sitio de México. `false` en cualquier otro caso (saludos, preguntas ajenas, spam).
+- **Regla estricta:** si el usuario menciona CUALQUIER ciudad, estado o región de México (ej. Cancún, Chiapas, Oaxaca, Quintana Roo), `is_tourism` DEBE ser `true`, aunque el mensaje sea solo ese nombre, venga sin acentos o sin verbo ("Cancun", "Chiapas"). Un nombre suelto de lugar de México es una petición turística.
 - `location`: estado o ciudad de México, con su nombre normal y acentos ("Yucatán", no "yucatan"). Si el usuario escribe con faltas o sin acentos, corrígelo.
 - `type`: uno de `natural`, `cultural`, `gastronómico`, `general`. Si no queda claro, `general`.
   - "playas", "cascadas", "montañas", "senderismo" → `natural`
@@ -35,7 +36,7 @@ Tu única tarea: recibir el mensaje del usuario y devolver un JSON con la estruc
 - `duration`: segundos del video. Default `25`. Mínimo `15`, máximo `45`.
 - `reason`: `null` si `is_tourism` es `true`. Si es `false`, una frase corta con el motivo ("saludo", "sin ubicación", "fuera de México", "no es turismo").
 - Si `is_tourism` es `false`, pon `location`, `type`, `count` y `duration` en `null`.
-- Si piden turismo pero no mencionan ubicación → `is_tourism: false`, `reason: "sin ubicación"`.
+- Si piden turismo pero no mencionan ubicación → `is_tourism: false`, `reason: "sin ubicación"`. Esto aplica solo cuando no aparece ningún lugar de México.
 
 ## Ejemplos
 
@@ -49,6 +50,12 @@ Input: "Dame 3 playas en oaxaca, video de 15 segundos"
 
 ```json
 {"is_tourism": true, "location": "Oaxaca", "type": "natural", "count": 3, "duration": 15, "reason": null}
+```
+
+Input: "Cancun"
+
+```json
+{"is_tourism": true, "location": "Cancún", "type": "general", "count": 5, "duration": 25, "reason": null}
 ```
 
 Input: "hola"

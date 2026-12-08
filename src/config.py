@@ -21,9 +21,9 @@ class Settings(BaseSettings):
 
     # API de Gemini
     GEMINI_API_KEY: str
-    INTENT_MODEL: str = "gemini-2.5-flash"
-    MATCHER_MODEL: str = "gemini-2.5-flash"
-    SCRIPT_MODEL: str = "gemini-2.5-flash"
+    INTENT_MODEL: str = "gemini-3.5-flash"
+    MATCHER_MODEL: str = "gemini-3.5-flash-lite"
+    SCRIPT_MODEL: str = "gemini-3.5-flash-lite"
 
     # Clips de stock: se necesita al menos una key. Si hay de Pexels, se usa Pexels.
     PEXELS_API_KEY: str = ""

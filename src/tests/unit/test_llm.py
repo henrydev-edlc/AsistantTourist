@@ -10,7 +10,7 @@ from src.core import llm
 from src.core.exceptions import AgentResponseError, ExternalServiceError
 from src.tests.fakes import gemini_response
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"
 
 
 @pytest.fixture
@@ -76,11 +76,13 @@ async def test_llm_call_agent_sends_system_prompt_and_json_mode(generate_mock):
     assert (config.response_mime_type, config.max_output_tokens) == ("application/json", 1000)
 
 
-@pytest.mark.parametrize(("effort", "budget"), [("low", 0), ("medium", 1024), ("high", 4096)])
-async def test_llm_call_agent_effort_maps_to_thinking_budget(generate_mock, effort, budget):
+@pytest.mark.parametrize(
+    ("effort", "level"), [("low", "MINIMAL"), ("medium", "LOW"), ("high", "MEDIUM")]
+)
+async def test_llm_call_agent_effort_maps_to_thinking_level(generate_mock, effort, level):
     await llm.call_agent("script-writer", "{}", model=MODEL, effort=effort)
     config = generate_mock.call_args.kwargs["config"]
-    assert config.thinking_config.thinking_budget == budget
+    assert config.thinking_config.thinking_level == level
 
 
 @pytest.mark.parametrize("finish_reason", ["SAFETY", "PROHIBITED_CONTENT", "MAX_TOKENS"])

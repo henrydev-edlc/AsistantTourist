@@ -4,6 +4,7 @@ Se divide en dos funciones para que el QC (paso 5) revise el MP4 local antes de 
 `compose_video()` deja el MP4 en el workdir y `upload_video()` lo sube y da la URL pública.
 """
 
+import asyncio
 import logging
 import shutil
 from dataclasses import dataclass
@@ -122,21 +123,32 @@ async def download_clips(places: list[Place], workdir: Path) -> int:
     return clip_index
 
 
+TTS_ATTEMPTS = 3  # Edge TTS responde a veces "NoAudioReceived" sin que cambie nada
+
+
 async def generate_narration_audio(narration: str, workdir: Path) -> Path:
     audio_path = workdir / "narration.mp3"
-    result = await run_command(
-        "edge-tts",
-        "--voice",
-        get_settings().TTS_VOICE,
-        "--text",
-        narration,
-        "--write-media",
-        str(audio_path),
-        timeout_seconds=120,
+    last_error = ""
+    for attempt in range(1, TTS_ATTEMPTS + 1):
+        result = await run_command(
+            "edge-tts",
+            "--voice",
+            get_settings().TTS_VOICE,
+            "--text",
+            narration,
+            "--write-media",
+            str(audio_path),
+            timeout_seconds=120,
+        )
+        if result.is_success and audio_path.is_file() and audio_path.stat().st_size >= 10_000:
+            return audio_path
+        last_error = result.stderr.strip()[-300:]
+        logger.warning(f"Edge TTS falló (intento {attempt}/{TTS_ATTEMPTS}): {last_error}")
+        if attempt < TTS_ATTEMPTS:
+            await asyncio.sleep(2 * attempt)
+    raise VideoGenerationError(
+        f"Edge TTS no generó audio ({len(narration)} caracteres): {last_error}"
     )
-    if not result.is_success or not audio_path.is_file() or audio_path.stat().st_size < 10_000:
-        raise VideoGenerationError(f"Edge TTS no generó audio: {result.stderr.strip()[:300]}")
-    return audio_path
 
 
 async def generate_captions(audio_path: Path, workdir: Path) -> bool:
@@ -226,5 +238,9 @@ async def upload_video(video_path: Path, filename: str) -> str:
         timeout_seconds=120,
     )
     if not result.is_success:
-        raise ExternalServiceError(f"Falló la subida a R2: {result.stderr.strip()[:300]}")
-    return f"https://{settings.R2_PUBLIC_BUCKET}/{key}"
+        raise ExternalServiceError(f"Falló la subida a R2: {result.stderr.strip()[-300:]}")
+    # R2_PUBLIC_BUCKET puede ser un dominio ("videos.example.com") o una URL completa.
+    public_base = settings.R2_PUBLIC_BUCKET.strip().rstrip("/")
+    if not public_base.startswith(("http://", "https://")):
+        public_base = f"https://{public_base}"
+    return f"{public_base}/{key}"

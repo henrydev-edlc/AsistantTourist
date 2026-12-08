@@ -22,8 +22,9 @@ logger = logging.getLogger(__name__)
 
 FRONTMATTER_PATTERN = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 JSON_OBJECT_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
-# "effort" se traduce al presupuesto de razonamiento de Gemini 2.5 (0 = sin thinking).
-THINKING_BUDGETS = {"low": 0, "medium": 1024, "high": 4096}
+# "effort" se traduce al nivel de razonamiento de Gemini 3.x
+# (thinking_budget da 400 en gemini-3.5-flash-lite).
+THINKING_LEVELS = {"low": "MINIMAL", "medium": "LOW", "high": "MEDIUM"}
 BLOCKED_FINISH_REASONS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
 # google-genai no tiene timeout ni reintentos por defecto.
 REQUEST_TIMEOUT_MS = 60_000  # por intento
@@ -73,9 +74,9 @@ async def call_agent(
     """Llama al agente y devuelve su respuesta JSON como dict."""
     config = types.GenerateContentConfig(
         system_instruction=load_prompt(agent_name),
-        max_output_tokens=max_tokens,  # en Gemini 2.5 incluye los tokens de thinking
+        max_output_tokens=max_tokens,  # en Gemini incluye los tokens de thinking
         response_mime_type="application/json",
-        thinking_config=types.ThinkingConfig(thinking_budget=THINKING_BUDGETS[effort]),
+        thinking_config=types.ThinkingConfig(thinking_level=THINKING_LEVELS[effort]),
     )
     try:
         response = await get_client().aio.models.generate_content(
