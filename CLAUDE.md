@@ -72,5 +72,4 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 - Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
 - Probar Gemini con una key real (`/check-pipeline`, `/generate-video`): hasta ahora solo hay tests con mocks. Revisar sobre todo la duración de la narración
-- Pasar `GEMINI_API_KEY` a los secretos de Fly (staging y prod) y quitar `ANTHROPIC_API_KEY` si sigue ahí
 - Agentes `db-migration` y `security-auditor` y skill `add-location`: se borraron; se crean cuando se definan
