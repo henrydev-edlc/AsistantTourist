@@ -54,9 +54,10 @@ Ninguno lleva auth de usuario: la seguridad del webhook es la firma de Meta (`WH
 
 | # | Componente | Tipo | Modelo | Módulo | Responsabilidad |
 |---|---|---|---|---|---|
-| 1 | intent-parser | LLM | Haiku | `services/intent_service.py` | Decide si es turismo y extrae `location, type, count, duration` |
+| 1 | intent-parser | LLM | Haiku | `services/intent_service.py` | Decide si es turismo y extrae `location, type, count, duration, language, intent` |
 | 2 | location-matcher | LLM | Sonnet | `services/location_matcher_service.py` | Elige los lugares y sus `keywords_pexels` |
-| 3 | script-writer | LLM | Sonnet | `services/script_service.py` | Escribe la narración (~2.7 palabras/s) |
+| 3 | script-writer | LLM | Sonnet | `services/script_service.py` | Escribe la narración (~2.7 palabras/s, en `language`) |
+| — | route-planner | LLM | Sonnet | `services/route_service.py` | Solo con `intent: route`: extrae `origin, destination, transport_mode`; la URL de Maps y el texto se arman en código |
 | 4 | video | Código | — | `services/video_service.py` | Clips, voz, captions, ensamblado y subida a R2 |
 | 5 | qc | Código | — | `services/qc_service.py` | Verifica el MP4 con ffprobe |
 | 6 | whatsapp | Código | — | `services/whatsapp_service.py` | Envía el video (`link`) o un texto por la Cloud API |
@@ -92,6 +93,7 @@ src/
 │   ├── intent_service.py            wrapper de intent-parser
 │   ├── location_matcher_service.py  wrapper de location-matcher
 │   ├── script_service.py            wrapper de script-writer
+│   ├── route_service.py             wrapper de route-planner + URL de Google Maps
 │   ├── video_service.py             Pexels/Pixabay, Edge TTS, Whisper, compose.sh, R2
 │   ├── qc_service.py                ffprobe
 │   ├── whatsapp_service.py          envío de video y texto
@@ -136,7 +138,7 @@ Las convenciones de cada capa están en `.claude/rules/`.
 
 | Script | Uso |
 |---|---|
-| `scripts/compose.sh <workdir> <duracion> <output.mp4>` | Ensambla el video con FFmpeg. Lo llaman `video_service.py` y las skills `/generate-video` y `/check-pipeline` |
+| `scripts/compose.sh <workdir> <duracion\|auto> <output.mp4>` | Ensambla el video con FFmpeg. Lo llaman `video_service.py` y las skills `/generate-video` y `/check-pipeline` |
 | `scripts/check_deps.sh` | Comprueba que estén las herramientas y las variables de entorno (nunca imprime valores) |
 
 ## Servicios externos y credenciales
@@ -149,7 +151,7 @@ Las convenciones de cada capa están en `.claude/rules/`.
 | Pixabay | Clips de stock si no hay key de Pexels | `PIXABAY_API_KEY` |
 | Cloudflare R2 | Hospeda el MP4 (WhatsApp lo descarga por URL) | `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_PUBLIC_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
 | Supabase | Base de datos Postgres | `DATABASE_URL` |
-| Edge TTS | Voz de la narración (`es-MX-DaliaNeural`) | ninguna |
+| Edge TTS | Voz de la narración (`es-MX-DaliaNeural` o `en-US-ChristopherNeural`) | ninguna |
 
 Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 

@@ -66,6 +66,43 @@ async def test_intent_parser_out_of_range_values_are_clamped(agent, count, durat
     assert (intent.count, intent.duration) == expected
 
 
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [(None, "es"), ("en", "en"), (" EN ", "en"), ("es", "es"), ("fr", "es"), ("", "es")],
+    ids=["ausente", "en", "en_mayusculas", "es", "otro_idioma", "vacio"],
+)
+async def test_intent_parser_language_defaults_to_spanish(agent, language, expected):
+    agent.return_value = {"is_tourism": True, "location": "Oaxaca"}
+    if language is not None:
+        agent.return_value["language"] = language
+    intent = await intent_service.parse_intent("Oaxaca")
+    assert intent.language == expected
+
+
+async def test_intent_parser_intent_defaults_to_video(agent):
+    agent.return_value = {"is_tourism": True, "location": "Palenque", "intent": "otra"}
+    intent = await intent_service.parse_intent("Palenque")
+    assert intent.intent == "video"
+
+
+async def test_intent_parser_route_does_not_need_location(agent):
+    agent.return_value = {"is_tourism": True, "location": None, "intent": "route"}
+    intent = await intent_service.parse_intent("quiero una ruta")
+    assert (intent.is_tourism, intent.intent) == (True, "route")
+
+
+async def test_intent_parser_not_tourism_is_never_route(agent):
+    agent.return_value = {"is_tourism": False, "reason": "saludo", "intent": "route"}
+    intent = await intent_service.parse_intent("hola")
+    assert intent.intent == "video"
+
+
+async def test_intent_parser_not_tourism_keeps_language(agent):
+    agent.return_value = {"is_tourism": False, "reason": "saludo", "language": "en"}
+    intent = await intent_service.parse_intent("hello")
+    assert intent.language == "en"
+
+
 async def test_intent_parser_tourism_without_location_is_not_tourism(agent):
     agent.return_value = {"is_tourism": True, "location": None}
     intent = await intent_service.parse_intent("quiero ir a la playa")

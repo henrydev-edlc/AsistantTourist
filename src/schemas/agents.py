@@ -14,6 +14,9 @@ from src.config import (
     WORDS_PER_SECOND,
 )
 
+Language = Literal["es", "en"]
+IntentKind = Literal["video", "route"]
+TransportMode = Literal["driving", "transit", "bicycling", "walking"]
 PlaceType = Literal["natural", "cultural", "gastronómico", "general"]
 PlaceCategory = Literal["arqueológico", "natural", "urbano", "gastronómico", "histórico"]
 
@@ -31,10 +34,28 @@ class Intent(BaseModel):
     count: int | None = None
     duration: int | None = None
     reason: str | None = None
+    language: Language = "es"
+    intent: IntentKind = "video"
+
+    @field_validator("intent", mode="before")
+    @classmethod
+    def normalize_intent(cls, value: object) -> str:
+        """Solo "route" activa la rama de rutas; cualquier otro valor es "video"."""
+        return "route" if isinstance(value, str) and value.strip().lower() == "route" else "video"
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def normalize_language(cls, value: object) -> str:
+        """Español por defecto: cualquier valor que no sea "en" se toma como "es"."""
+        return "en" if isinstance(value, str) and value.strip().lower() == "en" else "es"
 
     @model_validator(mode="after")
     def apply_defaults_and_limits(self) -> "Intent":
         if not self.is_tourism:
+            self.intent = "video"
+            return self
+        if self.intent == "route":
+            # route-planner extrae el destino del texto; aquí no hace falta location.
             return self
         if not self.location:
             self.is_tourism = False
@@ -82,3 +103,23 @@ class Script(BaseModel):
         self.word_count = len(self.narration.split())
         self.estimated_duration = round(self.word_count / WORDS_PER_SECOND, 1)
         return self
+
+
+class Route(BaseModel):
+    """Salida de route-planner. La URL de Google Maps y el texto se arman en route_service."""
+
+    origin: str | None = None
+    destination: str | None = None
+    transport_mode: TransportMode = "driving"
+
+    @field_validator("origin", "destination", mode="before")
+    @classmethod
+    def blank_to_none(cls, value: object) -> object:
+        return value.strip() or None if isinstance(value, str) else value
+
+    @field_validator("transport_mode", mode="before")
+    @classmethod
+    def normalize_mode(cls, value: object) -> str:
+        """Un modo desconocido o vacío se toma como "driving"."""
+        mode = value.strip().lower() if isinstance(value, str) else ""
+        return mode if mode in ("driving", "transit", "bicycling", "walking") else "driving"

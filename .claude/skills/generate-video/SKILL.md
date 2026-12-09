@@ -62,31 +62,34 @@ Fallback: si una keyword no da resultados, prueba la siguiente keyword del lugar
 edge-tts --voice "es-MX-DaliaNeural" --text "{narration}" --write-media /tmp/generate/clips/narration.mp3
 ```
 
+Si la location vino en inglés (100% inglés), narra en inglés con `--voice "en-US-ChristopherNeural"` y usa `--language en` en Whisper.
+
 ### 6. Generar captions (Whisper)
 ```bash
-whisper /tmp/generate/clips/narration.mp3 --model tiny --output_format srt --word_timestamps True --max_words_per_line 5 --output_dir /tmp/generate/clips/
+whisper /tmp/generate/clips/narration.mp3 --model tiny --language es --output_format srt --word_timestamps True --max_words_per_line 5 --output_dir /tmp/generate/clips/
 ```
 
 ### 7. Ensamblar video (FFmpeg)
 `{slug}` = la location en minúsculas, sin acentos y con espacios como `_` (ej. "San Luis Potosí" → `san_luis_potosi`).
 
 ```bash
-bash scripts/compose.sh /tmp/generate/clips {duration} /tmp/output/{slug}_{duration}s.mp4
+bash scripts/compose.sh /tmp/generate/clips auto /tmp/output/{slug}.mp4
 ```
 
-El script detecta cuántos clips hay (`0.mp4`, `1.mp4`, ...), así que funciona con cualquier `count`.
+El script detecta cuántos clips hay (`0.mp4`, `1.mp4`, ...), así que funciona con cualquier `count`. Con `auto`, el video dura lo que el audio + 1 s (igual que en el pipeline): `{duration}` es solo la meta de la narración.
 
 ### 8. Verificar (QC rápido)
 ```bash
-ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/output/{slug}_{duration}s.mp4
+ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/generate/clips/narration.mp3
+ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/output/{slug}.mp4
 ```
 
-✅ Si duración está entre duration - 3 y duration + 3 → OK
+✅ Si la duración del video está a ±3 s del audio + 1 s → OK
 ❌ Si no → reportar el problema
 
 ### 9. Reportar
 ```text
-Video generado: /tmp/output/chiapas_35s.mp4
+Video generado: /tmp/output/chiapas.mp4
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Lugares:   Palenque, San Cristóbal, Agua Azul, Misolha, Tuxtla
 Duración:  35.1s
@@ -95,7 +98,7 @@ Clips:     5/5 descargados
 TTS:       OK (24.2s de audio)
 Captions:  OK
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✅ Video listo. Ábrelo con: xdg-open /tmp/output/chiapas_35s.mp4
+✅ Video listo. Ábrelo con: xdg-open /tmp/output/chiapas.mp4
 ```
 
 ### 10. Limpieza (opcional)

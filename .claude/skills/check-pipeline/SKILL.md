@@ -83,7 +83,7 @@ whisper /tmp/check/narration.mp3 --model tiny --output_format srt --word_timesta
 Usa el mismo script que el pipeline real, con 1 clip (`/tmp/check/0.mp4`) para que sea rápido:
 
 ```bash
-bash scripts/compose.sh /tmp/check {duration} /tmp/check/output.mp4
+bash scripts/compose.sh /tmp/check auto /tmp/check/output.mp4
 ```
 
 -   ✅ Si `output.mp4` existe y pesa > 1MB → "FFmpeg: OK ({size}MB)"

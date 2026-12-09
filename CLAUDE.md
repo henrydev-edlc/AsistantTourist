@@ -10,21 +10,22 @@ Cada mensaje de WhatsApp pasa por seis pasos, en orden (detalle en `docs/pipelin
 
 | Agente | Qué hace | Entrada → salida |
 |---|---|---|
-| `intent-parser` | Interpreta el mensaje | texto → `is_tourism, location, type, count, duration` |
+| `intent-parser` | Interpreta el mensaje e idioma (`es` por defecto, `en` si es 100% inglés) | texto → `is_tourism, location, type, count, duration, language, intent` (`video` o `route`) |
 | `location-matcher` | Elige los lugares | intent → `places[]` con `keywords_pexels` |
-| `script-writer` | Escribe la narración (~2.7 palabras/s) | places + duration → `narration` |
+| `script-writer` | Escribe la narración (~2.7 palabras/s, meta 35 s, sin cortar ideas) | places + duration + language → `narration` |
+| `route-planner` | Solo con `intent: route` ("cómo llego a…"): extrae la ruta | texto + language → `origin, destination, transport_mode` |
 
 **Código en `src/services/`** (orquestados por `pipeline_service.py`):
 
 | Servicio | Qué hace |
 |---|---|
-| `video_service.py` | Clips de Pexels (o Pixabay) + Edge TTS + Whisper + `scripts/compose.sh`; sube a R2 después del QC |
-| `qc_service.py` | Verifica el MP4 con ffprobe (duración ±3s, audio, 1080x1920, ≤16MB) |
+| `video_service.py` | Clips de Pexels (o Pixabay) + Edge TTS (voz según idioma) + Whisper + `scripts/compose.sh`; el video dura el audio medido + 1 s; sube a R2 después del QC |
+| `qc_service.py` | Verifica el MP4 con ffprobe (duración del audio + 1 s ±3s, audio, 1080x1920, ≤16MB) |
 | `whatsapp_service.py` | Envía el video por WhatsApp Cloud API con `link` |
 
-Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se responde con texto. Si QC falla, no se envía nada.
+Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se responde con texto. Si devuelve `intent: route`, se llama a `route-planner` y `route_service.py` responde con un enlace de Google Maps (la URL y el texto se arman en código); no se genera video. Si QC falla, no se envía nada.
 
-`scripts/compose.sh <workdir> <duracion> <output.mp4>` ensambla el video; lo usan `video_service.py`, `/generate-video` y `/check-pipeline`.
+`scripts/compose.sh <workdir> <duracion|auto> <output.mp4>` ensambla el video (`auto` = audio + 1 s; los clips se repiten en bucle); lo usan `video_service.py`, `/generate-video` y `/check-pipeline`.
 
 ## Docs
 

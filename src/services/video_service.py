@@ -12,9 +12,15 @@ from pathlib import Path
 
 import httpx
 
-from src.config import FALLBACK_PEXELS_KEYWORD, MAX_VIDEO_BYTES, REENCODE_CRF, get_settings
+from src.config import (
+    AUDIO_TAIL_SECONDS,
+    FALLBACK_PEXELS_KEYWORD,
+    MAX_VIDEO_BYTES,
+    REENCODE_CRF,
+    get_settings,
+)
 from src.core.exceptions import ExternalServiceError, VideoGenerationError
-from src.schemas.agents import Place
+from src.schemas.agents import Language, Place
 from src.utils.process import run_command
 
 logger = logging.getLogger(__name__)
@@ -30,6 +36,7 @@ class ComposedVideo:
     path: Path
     clips_used: int
     has_captions: bool
+    duration: float  # segundos del MP4: audio de la narración + AUDIO_TAIL_SECONDS
 
 
 def get_workdir(request_id: str) -> Path:
@@ -126,14 +133,19 @@ async def download_clips(places: list[Place], workdir: Path) -> int:
 TTS_ATTEMPTS = 3  # Edge TTS responde a veces "NoAudioReceived" sin que cambie nada
 
 
-async def generate_narration_audio(narration: str, workdir: Path) -> Path:
+def get_tts_voice(language: Language) -> str:
+    settings = get_settings()
+    return settings.TTS_VOICE_EN if language == "en" else settings.TTS_VOICE_ES
+
+
+async def generate_narration_audio(narration: str, workdir: Path, language: Language) -> Path:
     audio_path = workdir / "narration.mp3"
     last_error = ""
     for attempt in range(1, TTS_ATTEMPTS + 1):
         result = await run_command(
             "edge-tts",
             "--voice",
-            get_settings().TTS_VOICE,
+            get_tts_voice(language),
             "--text",
             narration,
             "--write-media",
@@ -151,7 +163,31 @@ async def generate_narration_audio(narration: str, workdir: Path) -> Path:
     )
 
 
-async def generate_captions(audio_path: Path, workdir: Path) -> bool:
+async def measure_audio_duration(audio_path: Path) -> float:
+    """Duración exacta del audio en segundos, medida con ffprobe."""
+    result = await run_command(
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+        timeout_seconds=30,
+    )
+    try:
+        duration = float(result.stdout.strip()) if result.is_success else 0.0
+    except ValueError:
+        duration = 0.0
+    if duration <= 0:
+        raise VideoGenerationError(
+            f"ffprobe no pudo medir {audio_path.name}: {result.stderr.strip()[:200]}"
+        )
+    return duration
+
+
+async def generate_captions(audio_path: Path, workdir: Path, language: Language) -> bool:
     """Genera narration.srt con Whisper (máx. 5 palabras por caption).
 
     Si falla, se sigue sin captions.
@@ -162,7 +198,7 @@ async def generate_captions(audio_path: Path, workdir: Path) -> bool:
         "--model",
         get_settings().WHISPER_MODEL,
         "--language",
-        "es",
+        language,
         "--output_format",
         "srt",
         "--word_timestamps",
@@ -179,7 +215,7 @@ async def generate_captions(audio_path: Path, workdir: Path) -> bool:
     return has_captions
 
 
-async def run_compose(workdir: Path, duration: int, output: Path, crf: int | None = None) -> None:
+async def run_compose(workdir: Path, duration: float, output: Path, crf: int | None = None) -> None:
     extra_env = {"CRF": str(crf)} if crf is not None else None
     result = await run_command(
         "bash",
@@ -196,15 +232,20 @@ async def run_compose(workdir: Path, duration: int, output: Path, crf: int | Non
 
 
 async def compose_video(
-    request_id: str, places: list[Place], narration: str, duration: int
+    request_id: str, places: list[Place], narration: str, language: Language = "es"
 ) -> ComposedVideo:
-    """Genera el MP4 en el workdir de la petición. No lo sube."""
+    """Genera el MP4 en el workdir de la petición. No lo sube.
+
+    El video dura lo que el audio de la narración + AUDIO_TAIL_SECONDS, para no cortarla.
+    """
     workdir = get_workdir(request_id)
     workdir.mkdir(parents=True, exist_ok=True)
 
     clips_used = await download_clips(places, workdir)
-    audio_path = await generate_narration_audio(narration, workdir)
-    has_captions = await generate_captions(audio_path, workdir)
+    audio_path = await generate_narration_audio(narration, workdir, language)
+    audio_duration = await measure_audio_duration(audio_path)
+    duration = round(audio_duration + AUDIO_TAIL_SECONDS, 2)
+    has_captions = await generate_captions(audio_path, workdir, language)
 
     output = workdir / OUTPUT_NAME
     await run_compose(workdir, duration, output)
@@ -212,7 +253,10 @@ async def compose_video(
         logger.info(f"Video de {request_id} pasa de 16MB; se re-codifica con CRF={REENCODE_CRF}")
         await run_compose(workdir, duration, output, crf=REENCODE_CRF)
 
-    return ComposedVideo(path=output, clips_used=clips_used, has_captions=has_captions)
+    logger.info(f"Video de {request_id}: audio {audio_duration:.2f}s, video {duration}s")
+    return ComposedVideo(
+        path=output, clips_used=clips_used, has_captions=has_captions, duration=duration
+    )
 
 
 async def upload_video(video_path: Path, filename: str) -> str:

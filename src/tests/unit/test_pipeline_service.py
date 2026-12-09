@@ -8,13 +8,14 @@ import pytest
 
 from src.core.exceptions import ExternalServiceError
 from src.models.message import MessageStatus
-from src.schemas.agents import Intent, Place, Places, Script
+from src.schemas.agents import Intent, Place, Places, Route, Script
 from src.services import (
     intent_service,
     location_matcher_service,
     message_service,
     pipeline_service,
     qc_service,
+    route_service,
     script_service,
     video_service,
     whatsapp_service,
@@ -46,12 +47,21 @@ def mocks(monkeypatch) -> SimpleNamespace:
         match_places=AsyncMock(return_value=Places(location="Chiapas", places=[PLACE])),
         write_script=AsyncMock(return_value=Script(narration="Bienvenidos a Chiapas")),
         compose_video=AsyncMock(
-            return_value=ComposedVideo(path=Path("/tmp/x.mp4"), clips_used=1, has_captions=True)
+            return_value=ComposedVideo(
+                path=Path("/tmp/x.mp4"), clips_used=1, has_captions=True, duration=36.2
+            )
         ),
         check_video=AsyncMock(return_value=QCResult(is_pass=True)),
         upload_video=AsyncMock(return_value="https://cdn/videos/x.mp4"),
         send_video=AsyncMock(),
         send_text=AsyncMock(),
+        plan_route=AsyncMock(
+            return_value=Route(
+                origin="Tuxtla Gutiérrez, Chiapas, México",
+                destination="Palenque, Chiapas, México",
+                transport_mode="transit",
+            )
+        ),
         cleanup_workdir=MagicMock(),
     )
     monkeypatch.setattr(pipeline_service, "async_session_maker", fake_session_maker)
@@ -63,6 +73,7 @@ def mocks(monkeypatch) -> SimpleNamespace:
         (video_service, ["compose_video", "upload_video", "cleanup_workdir"]),
         (qc_service, ["check_video"]),
         (whatsapp_service, ["send_video", "send_text"]),
+        (route_service, ["plan_route"]),
     ]:
         for name in names:
             monkeypatch.setattr(module, name, getattr(found, name))
@@ -94,7 +105,7 @@ async def test_pipeline_uploads_with_message_id_filename(mocks):
 async def test_pipeline_not_tourism_replies_with_text(mocks):
     mocks.parse_intent.return_value = Intent(is_tourism=False, reason="saludo")
     await pipeline_service.run(MESSAGE_ID)
-    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NOT_TOURISM_REPLY)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NOT_TOURISM_REPLY["es"])
     assert final_status(mocks)[0] == MessageStatus.NOT_TOURISM
     mocks.match_places.assert_not_called()
 
@@ -102,11 +113,70 @@ async def test_pipeline_not_tourism_replies_with_text(mocks):
 async def test_pipeline_no_places_replies_with_text(mocks):
     mocks.match_places.return_value = Places(location="Comitán", places=[], warning="sin datos")
     await pipeline_service.run(MESSAGE_ID)
-    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NO_PLACES_REPLY)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NO_PLACES_REPLY["es"])
     status, fields = final_status(mocks)
     assert status == MessageStatus.FAILED and fields["error"] == "sin lugares"
     mocks.write_script.assert_not_called()
     mocks.send_video.assert_not_called()
+
+
+async def test_pipeline_not_tourism_replies_in_english(mocks):
+    mocks.parse_intent.return_value = Intent(is_tourism=False, reason="saludo", language="en")
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NOT_TOURISM_REPLY["en"])
+
+
+async def test_pipeline_no_places_replies_in_english(mocks):
+    mocks.parse_intent.return_value = Intent(
+        is_tourism=True, location="Comitán", count=1, duration=35, language="en"
+    )
+    mocks.match_places.return_value = Places(location="Comitán", places=[])
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NO_PLACES_REPLY["en"])
+
+
+async def test_pipeline_passes_language_to_script_and_video(mocks):
+    mocks.parse_intent.return_value = Intent(
+        is_tourism=True, location="Oaxaca", count=1, duration=35, language="en"
+    )
+    await pipeline_service.run(MESSAGE_ID)
+    assert mocks.write_script.call_args.args[3] == "en"
+    assert mocks.compose_video.call_args.args[3] == "en"
+
+
+async def test_pipeline_qc_uses_measured_video_duration(mocks):
+    await pipeline_service.run(MESSAGE_ID)
+    assert mocks.check_video.call_args.args[1] == 36.2
+
+
+def route_intent(language: str = "es") -> Intent:
+    return Intent(is_tourism=True, location="Palenque", intent="route", language=language)
+
+
+async def test_pipeline_route_sends_maps_link_without_video(mocks):
+    mocks.parse_intent.return_value = route_intent()
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.plan_route.assert_awaited_once_with("Chiapas", "es")
+    text = mocks.send_text.call_args.args[1]
+    assert "google.com/maps/dir/" in text and "travelmode=transit" in text
+    status, fields = final_status(mocks)
+    assert status == MessageStatus.SENT and fields["location"] == "Palenque, Chiapas, México"
+    for step in [mocks.match_places, mocks.write_script, mocks.compose_video, mocks.send_video]:
+        step.assert_not_called()
+
+
+async def test_pipeline_route_without_destination_asks_again(mocks):
+    mocks.parse_intent.return_value = route_intent("en")
+    mocks.plan_route.return_value = Route()
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", route_service.NO_ROUTE_REPLY["en"])
+    status, fields = final_status(mocks)
+    assert status == MessageStatus.FAILED and fields["error"] == "ruta sin destino"
+
+
+async def test_pipeline_video_intent_does_not_plan_route(mocks):
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.plan_route.assert_not_called()
 
 
 async def test_pipeline_qc_failure_sends_nothing(mocks):

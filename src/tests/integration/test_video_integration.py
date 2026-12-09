@@ -18,7 +18,7 @@ pytestmark = [
     ),
 ]
 
-DURATION = 15
+AUDIO_SECONDS = 15
 
 
 async def ffmpeg(*args: str) -> None:
@@ -27,7 +27,7 @@ async def ffmpeg(*args: str) -> None:
 
 
 async def test_video_compose_produces_video_that_passes_format_checks(tmp_path):
-    # Arrange: 2 clips cortos y horizontales (compose.sh debe escalar y congelar) + audio.
+    # Arrange: 2 clips cortos y horizontales (compose.sh debe escalar y repetir) + audio.
     for index in range(2):
         await ffmpeg(
             "-f",
@@ -40,15 +40,18 @@ async def test_video_compose_produces_video_that_passes_format_checks(tmp_path):
         "-f",
         "lavfi",
         "-i",
-        f"sine=frequency=440:duration={DURATION + 2}",
+        f"sine=frequency=440:duration={AUDIO_SECONDS}",
         str(tmp_path / "narration.mp3"),
     )
     output = tmp_path / "output.mp4"
 
     # Act
-    await video_service.run_compose(tmp_path, DURATION, output)
-    result = await qc_service.check_video(output, DURATION)
+    audio_duration = await video_service.measure_audio_duration(tmp_path / "narration.mp3")
+    duration = audio_duration + 1
+    await video_service.run_compose(tmp_path, duration, output)
+    result = await qc_service.check_video(output, duration)
 
     # Assert: el tamaño depende del contenido sintético, así que no se revisa aquí.
     format_problems = [problem for problem in result.problems if "Tamaño" not in problem]
     assert format_problems == [], result.reason
+    assert abs(result.duration - duration) < 0.2

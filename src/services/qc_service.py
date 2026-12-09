@@ -30,7 +30,7 @@ class QCResult:
         return "; ".join(self.problems) or None
 
 
-async def check_video(video_path: Path, expected_duration: int) -> QCResult:
+async def check_video(video_path: Path, expected_duration: float) -> QCResult:
     if not video_path.is_file():
         return QCResult(is_pass=False, problems=[f"No existe {video_path}"])
 
