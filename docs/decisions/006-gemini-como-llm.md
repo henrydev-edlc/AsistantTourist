@@ -14,7 +14,9 @@ Los 3 agentes LLM (`intent-parser`, `location-matcher`, `script-writer`) usaban 
 | Gemini y Claude, elegibles por env var | Se puede volver atrás sin tocar código | Dos clientes y el doble de tests que mantener |
 
 ## Decisión
-Solo Gemini, con `gemini-3.5-flash-lite` como modelo por defecto en `MATCHER_MODEL` y `SCRIPT_MODEL`, y `gemini-3.5-flash` en `INTENT_MODEL` (`flash-lite` descartaba como no turísticos mensajes como "Cancun" o "Chiapas") (se cambia por env var). `core/llm.py` mantiene la firma de `call_agent`, así los wrappers de `services/` no cambian:
+Solo Gemini, con `gemini-3.5-flash-lite` como modelo por defecto en `MATCHER_MODEL` y `SCRIPT_MODEL`, y `gemini-3.5-flash` en `INTENT_MODEL` (`flash-lite` descartaba como no turísticos mensajes como "Cancun" o "Chiapas") (se cambia por env var).
+
+**Actualización 2026-12-08:** `INTENT_MODEL` pasa a `gemini-3.5-flash-lite`. La capa gratuita de `flash` solo permite 20 peticiones al día, y con el prompt actual de `intent-parser` (más reglas y ejemplos) `flash-lite` clasificó bien 13 de 13 mensajes de prueba, incluidos "Cancun" y "Comitán" sueltos. `core/llm.py` mantiene la firma de `call_agent`, así los wrappers de `services/` no cambian:
 
 - El prompt de `.claude/agents/<nombre>.md` se pasa como `system_instruction`.
 - Se usa `response_mime_type="application/json"`; `parse_json_object` se queda como red de seguridad.

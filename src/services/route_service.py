@@ -80,6 +80,13 @@ def build_maps_url(route: Route) -> str:
     return f"{MAPS_DIRECTIONS_URL}?{urlencode(params)}"
 
 
+def build_reply(route: Route, language: Language) -> str:
+    """Texto para WhatsApp: el enlace de la ruta, o NO_ROUTE_REPLY si no hay destino."""
+    if route.destination is None:
+        return NO_ROUTE_REPLY[language]
+    return format_route_reply(route, build_maps_url(route), language)
+
+
 def format_route_reply(route: Route, url: str, language: Language) -> str:
     return ROUTE_REPLY[language].format(
         origin=route.origin or FROM_HERE[language],

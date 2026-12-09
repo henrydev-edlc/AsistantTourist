@@ -12,18 +12,18 @@ Cada mensaje de WhatsApp pasa por seis pasos, en orden (detalle en `docs/pipelin
 |---|---|---|
 | `intent-parser` | Interpreta el mensaje e idioma (`es` por defecto, `en` si es 100% inglés) | texto → `is_tourism, location, type, count, duration, language, intent` (`video` o `route`) |
 | `location-matcher` | Elige los lugares | intent → `places[]` con `keywords_pexels` |
-| `script-writer` | Escribe la narración (~2.7 palabras/s, meta 35 s, sin cortar ideas) | places + duration + language → `narration` |
+| `script-writer` | Escribe la narración (meta 35 s, máximo 45 s, sin cortar ideas ni agregar datos) | places + duration + language → `narration` |
 | `route-planner` | Solo con `intent: route` ("cómo llego a…"): extrae la ruta | texto + language → `origin, destination, transport_mode` |
 
 **Código en `src/services/`** (orquestados por `pipeline_service.py`):
 
 | Servicio | Qué hace |
 |---|---|
-| `video_service.py` | Clips de Pexels (o Pixabay) + Edge TTS (voz según idioma) + Whisper + `scripts/compose.sh`; el video dura el audio medido + 1 s; sube a R2 después del QC |
+| `video_service.py` | Clips de Pexels (o Pixabay) + Edge TTS (voz según idioma; también da los tiempos de palabra para los captions) + `scripts/compose.sh`; el video dura el audio medido + 1 s, entre 35 y 45 s; sube a R2 después del QC |
 | `qc_service.py` | Verifica el MP4 con ffprobe (duración del audio + 1 s ±3s, audio, 1080x1920, ≤16MB) |
 | `whatsapp_service.py` | Envía el video por WhatsApp Cloud API con `link` |
 
-Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se responde con texto. Si devuelve `intent: route`, se llama a `route-planner` y `route_service.py` responde con un enlace de Google Maps (la URL y el texto se arman en código); no se genera video. Si QC falla, no se envía nada.
+Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se responde con texto. Si devuelve `intent: route`, se llama a `route-planner` y `route_service.py` responde con un enlace de Google Maps (la URL y el texto se arman en código); no se genera video. Si QC falla o cualquier paso truena antes de responder, se manda un texto de error genérico (`ERROR_REPLY`, ES/EN) y no se envía video.
 
 `scripts/compose.sh <workdir> <duracion|auto> <output.mp4>` ensambla el video (`auto` = audio + 1 s; los clips se repiten en bucle); lo usan `video_service.py`, `/generate-video` y `/check-pipeline`.
 
@@ -38,11 +38,11 @@ Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se respo
 - Estructura: `src/{routers,services,schemas,models,core,utils}`, entrada en `src/main.py`. Todo el código vive en `src/`
 - MVP sin Redis: el webhook procesa en background con `BackgroundTasks` de FastAPI
 - Migraciones con Alembic (`alembic/` y `alembic.ini` en la raíz; leen `DATABASE_URL`): `alembic upgrade head` para aplicar y `alembic revision --autogenerate -m "..."` al cambiar un model
-- LLM: Gemini vía `google-genai` (ADR-006). `core/llm.py` usa los prompts de `.claude/agents/<nombre>.md` (sin frontmatter) como system prompt y pide JSON. Modelo por defecto `gemini-3.5-flash-lite` para `MATCHER_MODEL` y `SCRIPT_MODEL`, y `gemini-3.5-flash` para `INTENT_MODEL` (con `flash-lite` clasificaba mal nombres sueltos como "Cancún"); `effort` se traduce a `thinking_level` (low MINIMAL, medium LOW, high MEDIUM). Timeout de 60 s por intento y 3 intentos (408/429/5xx). El frontmatter `model:` de los agentes es solo para Claude Code; no lo usa la app
+- LLM: Gemini vía `google-genai` (ADR-006). `core/llm.py` usa los prompts de `.claude/agents/<nombre>.md` (sin frontmatter) como system prompt y pide JSON. Modelo por defecto `gemini-3.5-flash-lite` para los cuatro agentes (`INTENT_MODEL`, `MATCHER_MODEL`, `SCRIPT_MODEL`, `ROUTE_MODEL`). El intent usaba `gemini-3.5-flash` porque `flash-lite` clasificaba mal "Cancún", pero con el prompt actual `flash-lite` acertó 13/13 mensajes de prueba (2026-12-08) y `flash` gratuito solo da 20 peticiones al día; `effort` se traduce a `thinking_level` (low MINIMAL, medium LOW, high MEDIUM). Timeout de 60 s por intento y 3 intentos (408/429/5xx). El frontmatter `model:` de los agentes es solo para Claude Code; no lo usa la app
 - Setup local: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt` (el `.venv` actual es 3.13 y también funciona). Tests con `pytest` (el `pythonpath` está en `pyproject.toml`)
 - Dependencias en `requirements.txt` (app) y `requirements-dev.txt` (pytest, ruff); la config de ruff y pytest está en `pyproject.toml`. Variables en `.env` (no se commitea; la lista está en `src/config.py`)
 - Deploy en Fly.io con `Dockerfile` y `fly.toml` (app por defecto: `turismo-bot-staging`; prod con `--app turismo-bot`). Secretos con `fly secrets set`; `alembic upgrade head` corre como `release_command`
-- Herramientas externas: `ffmpeg`/`ffprobe`, `whisper`, `edge-tts`, `aws` cli, `jq`, `bc`. `bash scripts/check_deps.sh` verifica que estén instaladas y que las env vars existan
+- Herramientas externas: `ffmpeg`/`ffprobe`, `edge-tts`, `aws` cli, `jq`, `bc` (Whisper ya no se usa: los captions salen de Edge TTS; sigue en `requirements.txt` y el `Dockerfile` hasta quitarlo). `bash scripts/check_deps.sh` verifica que estén instaladas y que las env vars existan
 - `.mcp.json` vacío a propósito en el MVP: el pipeline llama a las APIs desde Python y no necesita servidores MCP
 
 ## Variables de entorno
@@ -70,7 +70,7 @@ Las convenciones están en `.claude/rules/` (`code-style.md`, `api-conventions.m
 
 ## Pendiente por decidir
 
-- Qué se responde al usuario si el QC falla
 - Para qué sirve la tabla `locations` (ADR-002)
-- Probar Gemini con una key real (`/check-pipeline`, `/generate-video`): hasta ahora solo hay tests con mocks. Revisar sobre todo la duración de la narración
+- Cuota de Gemini: la capa gratuita de `gemini-3.5-flash-lite` permite 15 peticiones por minuto (cada video gasta 3-4, ~4 videos/min; si se pasa, el usuario recibe `ERROR_REPLY`). Para más volumen hay que activar facturación
+- `flash-lite` (script-writer) todavía agrega algún detalle que no viene del matcher; con facturación activa, probar `SCRIPT_MODEL=gemini-3.5-flash`
 - Agentes `db-migration` y `security-auditor` y skill `add-location`: se borraron; se crean cuando se definan

@@ -179,13 +179,54 @@ async def test_pipeline_video_intent_does_not_plan_route(mocks):
     mocks.plan_route.assert_not_called()
 
 
-async def test_pipeline_qc_failure_sends_nothing(mocks):
+async def test_pipeline_qc_failure_sends_error_text_not_video(mocks):
     mocks.check_video.return_value = QCResult(is_pass=False, problems=["Sin audio"])
     await pipeline_service.run(MESSAGE_ID)
     status, fields = final_status(mocks)
     assert status == MessageStatus.QC_FAILED and fields["error"] == "Sin audio"
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.ERROR_REPLY["es"])
     mocks.upload_video.assert_not_called()
     mocks.send_video.assert_not_called()
+
+
+async def test_pipeline_error_replies_in_user_language(mocks):
+    mocks.parse_intent.return_value = Intent(
+        is_tourism=True, location="Oaxaca", count=1, duration=35, language="en"
+    )
+    mocks.compose_video.side_effect = RuntimeError("boom")
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.ERROR_REPLY["en"])
+
+
+async def test_pipeline_intent_error_replies_in_spanish(mocks):
+    mocks.parse_intent.side_effect = ExternalServiceError("Gemini caído")
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.ERROR_REPLY["es"])
+
+
+async def test_pipeline_route_error_replies_with_error_text(mocks):
+    mocks.parse_intent.return_value = route_intent()
+    mocks.plan_route.side_effect = ExternalServiceError("Gemini caído")
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.ERROR_REPLY["es"])
+
+
+async def test_pipeline_error_after_video_sent_does_not_send_error_text(mocks):
+    async def fail_on_sent(db, message, status, **fields):
+        if status == MessageStatus.SENT:
+            raise RuntimeError("DB caída")
+
+    mocks.update_status.side_effect = fail_on_sent
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_video.assert_awaited_once()
+    mocks.send_text.assert_not_called()
+
+
+async def test_pipeline_error_notification_failure_does_not_raise(mocks):
+    mocks.compose_video.side_effect = RuntimeError("boom")
+    mocks.send_text.side_effect = ExternalServiceError("WhatsApp caído")
+    await pipeline_service.run(MESSAGE_ID)
+    assert final_status(mocks)[0] == MessageStatus.FAILED
 
 
 async def test_pipeline_app_error_marks_failed(mocks):

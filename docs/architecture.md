@@ -26,7 +26,7 @@ Meta WhatsApp Cloud API
 │         └─ is_tourism: false ──► whatsapp_service (texto) ── fin   │
 │    [2] location_matcher_service ───────────────► Gemini API        │
 │    [3] script_service ─────────────────────────► Gemini API        │
-│    [4] video_service ──► Pexels/Pixabay, TTS, Whisper, compose.sh  │
+│    [4] video_service ──► Pexels/Pixabay, TTS + captions, compose.sh│
 │    [5] qc_service (ffprobe sobre el MP4 local)                     │
 │         └─ falla ──► no se sube ni se envía ── fin                 │
 │    [4b] video_service.upload_video ────────────► R2                │
@@ -56,7 +56,7 @@ Ninguno lleva auth de usuario: la seguridad del webhook es la firma de Meta (`WH
 |---|---|---|---|---|---|
 | 1 | intent-parser | LLM | Haiku | `services/intent_service.py` | Decide si es turismo y extrae `location, type, count, duration, language, intent` |
 | 2 | location-matcher | LLM | Sonnet | `services/location_matcher_service.py` | Elige los lugares y sus `keywords_pexels` |
-| 3 | script-writer | LLM | Sonnet | `services/script_service.py` | Escribe la narración (~2.7 palabras/s, en `language`) |
+| 3 | script-writer | LLM | Sonnet | `services/script_service.py` | Escribe la narración (35-45 s, en `language`) |
 | — | route-planner | LLM | Sonnet | `services/route_service.py` | Solo con `intent: route`: extrae `origin, destination, transport_mode`; la URL de Maps y el texto se arman en código |
 | 4 | video | Código | — | `services/video_service.py` | Clips, voz, captions, ensamblado y subida a R2 |
 | 5 | qc | Código | — | `services/qc_service.py` | Verifica el MP4 con ffprobe |
@@ -94,7 +94,7 @@ src/
 │   ├── location_matcher_service.py  wrapper de location-matcher
 │   ├── script_service.py            wrapper de script-writer
 │   ├── route_service.py             wrapper de route-planner + URL de Google Maps
-│   ├── video_service.py             Pexels/Pixabay, Edge TTS, Whisper, compose.sh, R2
+│   ├── video_service.py             Pexels/Pixabay, Edge TTS (audio + captions), compose.sh, R2
 │   ├── qc_service.py                ffprobe
 │   ├── whatsapp_service.py          envío de video y texto
 │   ├── location_service.py
@@ -116,7 +116,8 @@ src/
 │   └── exceptions.py       excepciones de dominio
 ├── utils/
 │   ├── pagination.py
-│   └── process.py          corre ffmpeg, ffprobe, whisper, edge-tts y aws sin bloquear
+│   ├── process.py          corre ffmpeg, ffprobe y aws sin bloquear
+│   └── text.py             recorte por oraciones y captions SRT
 └── tests/                  pytest (unitarios, DB con TEST_DATABASE_URL, integration)
     ├── conftest.py
     ├── unit/               mocks de Gemini, Pexels/Pixabay, WhatsApp, R2 y FFmpeg
@@ -129,7 +130,7 @@ alembic/                    migraciones (0001: messages y locations), con alembi
 Cómo se conectan las capas:
 
 - `routers/webhook.py`: `core/security` valida la firma → `message_service` revisa y registra el `wamid` → `BackgroundTasks` corre `pipeline_service.run(message_id)`.
-- `pipeline_service`: llama a los 6 services en orden, guarda estado y error en la fila del mensaje y corta en las dos ramas (`is_tourism: false`, QC falla).
+- `pipeline_service`: llama a los 6 services en orden, guarda estado y error en la fila del mensaje y corta en las ramas sin video (`is_tourism: false`, `intent: route`, sin lugares, QC falla) y, si algo truena antes de responder, manda `ERROR_REPLY`.
 - Wrappers LLM: `core/llm` lee `.claude/agents/<nombre>.md`, quita el frontmatter, lo usa como system prompt, llama a Gemini y el wrapper valida la respuesta contra `schemas/agents.py`.
 
 Las convenciones de cada capa están en `.claude/rules/`.
@@ -155,7 +156,7 @@ Las convenciones de cada capa están en `.claude/rules/`.
 
 Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 
-**Herramientas locales** (deben estar en la imagen): `ffmpeg`, `ffprobe`, `whisper`, `edge-tts`, `aws` cli (para subir a R2), `jq` y `bc`.
+**Herramientas locales** (deben estar en la imagen): `ffmpeg`, `ffprobe`, `edge-tts`, `aws` cli (para subir a R2), `jq` y `bc`. Whisper ya no se usa (los captions salen de Edge TTS), pero sigue en la imagen hasta quitarlo.
 
 ## Despliegue y ejecución
 
@@ -165,7 +166,7 @@ Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 - **Secretos**: las variables de `.env` (lista en `src/config.py`) se cargan con `fly secrets set` en cada app; nunca en `fly.toml`.
 - **Migraciones**: `alembic upgrade head` como `release_command` de Fly, que corre antes de cada deploy.
 - **Procesamiento**: `BackgroundTasks` en el mismo proceso que la API (ADR-005). Cada video usa `/tmp/clips/{request_id}` y lo borra al terminar.
-- **Recursos**: los videos simultáneos compiten por CPU y RAM (FFmpeg y Whisper) en la misma máquina.
+- **Recursos**: los videos simultáneos compiten por CPU y RAM (FFmpeg) en la misma máquina.
 - **Reinicios**: al apagar, uvicorn espera los videos en curso hasta 300 s (`kill_timeout`). Un video que tarde más, o una caída de la máquina, se corta y el usuario no recibe respuesta (ADR-005).
 
 ## Errores y logs
@@ -176,7 +177,6 @@ Todas se leen en `src/config.py` y nunca se imprimen ni se commitean.
 
 ## Pendiente por decidir
 
-- Qué se responde al usuario si el QC falla o el pipeline truena.
 - Para qué sirve la tabla `locations` (ADR-002).
 - Límite de videos simultáneos por máquina.
 - Cuánto tiempo se guardan los MP4 en R2 (regla de borrado del bucket).

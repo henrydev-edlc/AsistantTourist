@@ -68,15 +68,17 @@ edge-tts --voice "es-MX-DaliaNeural" --text "Bienvenido a Chiapas. Primero, Pale
 
 -   ❌ Si `edge-tts` no está instalado → "TTS: edge-tts no encontrado. Instala con: pip install edge-tts"
 
-### Paso 3: Whisper (captions)
+### Paso 3: Captions (Edge TTS)
+
+El pipeline arma los captions con los tiempos de palabra de Edge TTS (texto exacto, sin Whisper). Aquí basta con el SRT por oración del CLI:
 
 ```bash
-whisper /tmp/check/narration.mp3 --model tiny --output_format srt --word_timestamps True --max_words_per_line 5 --output_dir /tmp/check/
+edge-tts --voice "es-MX-DaliaNeural" --text "Bienvenido a Chiapas. Primero, Palenque." --write-media /tmp/check/narration.mp3 --write-subtitles /tmp/check/narration.srt
 ```
 
--   ✅ Si `narration.srt` existe → "Captions: OK"
+-   ✅ Si `narration.srt` existe y no está vacío → "Captions: OK"
 
--   ❌ Si no existe → "Captions: Whisper falló. Verificar que whisper está instalado."
+-   ❌ Si no existe → "Captions: Edge TTS no devolvió subtítulos"
 
 ### Paso 4: FFmpeg
 

@@ -1,4 +1,4 @@
-"""Ejecución de comandos externos (ffmpeg, ffprobe, whisper, edge-tts, aws) sin bloquear."""
+"""Ejecución de comandos externos (ffmpeg, ffprobe, aws) sin bloquear."""
 
 import asyncio
 import logging

@@ -11,7 +11,9 @@
 # duracion_seg: segundos del video (acepta decimales). Con "auto" se mide
 # narration.mp3 con ffprobe y se le suma 1 s, para que la narración nunca se corte.
 # Cada clip dura duracion/N: se recorta si es más largo y se repite en bucle si es
-# más corto. El audio se rellena con silencio hasta la duración del video. Lo usan src/services/video_service.py y las skills generate-video y check-pipeline.
+# más corto. El audio se rellena con silencio hasta la duración del video.
+# -maxrate 2500k: video (~2.5 Mbps) + audio (128k) de 45 s ≈ 15 MB, debajo del límite de 16 MB de WhatsApp.
+# Lo usan src/services/video_service.py y las skills generate-video y check-pipeline.
 set -euo pipefail
 
 WORKDIR=${1:?Uso: compose.sh <workdir> <duracion> <output.mp4>}
@@ -55,7 +57,7 @@ mkdir -p "$(dirname "$OUTPUT")"
 ffmpeg -y "${ARGS[@]}" \
   -filter_complex "$FILTER" \
   -map "[vout]" -map "[aout]" \
-  -c:v libx264 -preset fast -crf "${CRF:-23}" \
+  -c:v libx264 -preset veryfast -crf "${CRF:-23}" -maxrate 2500k -bufsize 5000k \
   -c:a aac -b:a 128k \
   -t "$DURATION" \
   -movflags +faststart \

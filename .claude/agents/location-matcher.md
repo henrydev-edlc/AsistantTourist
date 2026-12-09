@@ -45,7 +45,7 @@ Recibes un JSON del intent-parser y debes devolver una lista de lugares turísti
   - Visuales y genéricas (los bancos de video no conocen lugares pequeños): no pongas solo el nombre propio ("comitan church"); combina el tipo de lugar con su rasgo visual.
 - description: 1 frase, máx 15 palabras, en español. Tono descriptivo, no publicitario.
 - short_description: 1 frase, máx 25 palabras, en español, con datos reales y verificables del lugar (qué es, época o estilo, un rasgo distintivo). El script-writer solo podrá narrar lo que pongas aquí y en `description`, así que no pongas nada de lo que no estés seguro: si dudas de un dato, omítelo.
-- category: uno de → arqueológico, natural, urbano, gastronómico, histórico.
+- category: EXACTAMENTE uno de → arqueológico, natural, urbano, gastronómico, histórico. No uses otros valores ("cultural" no existe: una iglesia, museo o centro histórico es `histórico`).
 
 ## Si no hay suficientes lugares
 Si no conoces `count` lugares que cumplan las reglas, devuelve los que tengas (al menos 1) con un campo extra:

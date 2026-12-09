@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     # API de Gemini
     GEMINI_API_KEY: str
-    INTENT_MODEL: str = "gemini-3.5-flash"
+    INTENT_MODEL: str = "gemini-3.5-flash-lite"  # flash gratuito: solo 20 peticiones al día
     MATCHER_MODEL: str = "gemini-3.5-flash-lite"
     SCRIPT_MODEL: str = "gemini-3.5-flash-lite"
     ROUTE_MODEL: str = "gemini-3.5-flash-lite"
@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     # Pipeline
     TTS_VOICE_ES: str = "es-MX-DaliaNeural"
     TTS_VOICE_EN: str = "en-US-ChristopherNeural"
-    WHISPER_MODEL: str = "tiny"
     WORK_DIR: Path = Path("/tmp/clips")
     AGENTS_DIR: Path = PROJECT_ROOT / ".claude" / "agents"
     COMPOSE_SCRIPT: Path = PROJECT_ROOT / "scripts" / "compose.sh"
@@ -57,10 +56,14 @@ class Settings(BaseSettings):
 
 # Límites del pipeline (docs/pipeline.md)
 MIN_COUNT, MAX_COUNT, DEFAULT_COUNT = 1, 5, 5
-MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 15, 45, 35
-WORDS_PER_SECOND = 2.7
+# El video dura entre 35 y 45 s: el audio de la narración + AUDIO_TAIL_SECONDS, mínimo 35 s.
+MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 35, 45, 35
+AUDIO_TAIL_SECONDS = 1.0
+MAX_AUDIO_SECONDS = MAX_DURATION - AUDIO_TAIL_SECONDS
+# Palabras por segundo medidas con Edge TTS (es-MX-DaliaNeural, en-US-ChristopherNeural).
+WORDS_PER_SECOND = {"es": 2.55, "en": 2.3}
+MAX_TTS_SPEEDUP_PERCENT = 15  # si el audio pasa de MAX_AUDIO_SECONDS, se acelera la voz hasta aquí
 DURATION_TOLERANCE_SECONDS = 3.0
-AUDIO_TAIL_SECONDS = 1.0  # el video dura lo que el audio de la narración + este margen
 MAX_VIDEO_BYTES = 16 * 1024 * 1024
 MIN_VIDEO_BYTES = 1024 * 1024
 VIDEO_WIDTH, VIDEO_HEIGHT = 1080, 1920

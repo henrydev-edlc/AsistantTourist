@@ -19,22 +19,22 @@ async def test_intent_parser_detects_tourism_query(agent):
         "location": "Chiapas",
         "type": "natural",
         "count": 3,
-        "duration": 30,
+        "duration": 40,
     }
-    intent = await intent_service.parse_intent("3 lugares naturales en Chiapas, 30 segundos")
+    intent = await intent_service.parse_intent("3 lugares naturales en Chiapas, 40 segundos")
     assert (intent.is_tourism, intent.location, intent.type, intent.count, intent.duration) == (
         True,
         "Chiapas",
         "natural",
         3,
-        30,
+        40,
     )
 
 
 async def test_intent_parser_uses_intent_model_with_low_effort(agent):
     agent.return_value = {"is_tourism": False}
     await intent_service.parse_intent("hola")
-    assert agent.call_args.kwargs["model"] == "gemini-3.5-flash"
+    assert agent.call_args.kwargs["model"] == "gemini-3.5-flash-lite"
     assert agent.call_args.kwargs["effort"] == "low"
 
 
@@ -52,8 +52,8 @@ async def test_intent_parser_missing_fields_use_defaults(agent):
 
 @pytest.mark.parametrize(
     ("count", "duration", "expected"),
-    [(10, 60, (5, 45)), (0, 5, (5, 15)), (-2, 10, (1, 15)), (1, 45, (1, 45))],
-    ids=["altos", "cero_usa_default", "negativo", "limites_exactos"],
+    [(10, 60, (5, 45)), (0, 0, (5, 35)), (-2, 15, (1, 35)), (1, 45, (1, 45)), (2, 35, (2, 35))],
+    ids=["altos", "cero_usa_default", "negativo_y_corto", "maximo", "minimo"],
 )
 async def test_intent_parser_out_of_range_values_are_clamped(agent, count, duration, expected):
     agent.return_value = {

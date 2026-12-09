@@ -84,3 +84,13 @@ def test_route_reply_language(language, expected):
     reply = route_service.format_route_reply(route, "https://maps/x", language)
     assert all(text in reply for text in expected)
     assert "https://maps/x" in reply and "Tulum, Quintana Roo, México" in reply
+
+
+def test_route_build_reply_includes_maps_link():
+    route = Route(destination="Tulum, Quintana Roo, México", transport_mode="transit")
+    reply = route_service.build_reply(route, "es")
+    assert "google.com/maps/dir/" in reply and "travelmode=transit" in reply
+
+
+def test_route_build_reply_without_destination_asks_again():
+    assert route_service.build_reply(Route(), "en") == route_service.NO_ROUTE_REPLY["en"]

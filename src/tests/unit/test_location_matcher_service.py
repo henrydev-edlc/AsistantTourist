@@ -82,10 +82,29 @@ async def test_location_matcher_keeps_short_description(agent, intent):
 
 @pytest.mark.parametrize(
     "place_override",
-    [{"category": "playa"}, {"keywords_pexels": []}, {"keywords_pexels": ["a", "b", "c", "d"]}],
-    ids=["categoria_invalida", "sin_keywords", "demasiadas_keywords"],
+    [{"keywords_pexels": []}, {"keywords_pexels": ["a", "b", "c", "d"]}],
+    ids=["sin_keywords", "demasiadas_keywords"],
 )
 async def test_location_matcher_invalid_place_raises(agent, intent, place_override):
     agent.return_value = {"location": "Chiapas", "places": [make_place("A") | place_override]}
     with pytest.raises(AgentResponseError):
         await location_matcher_service.match_places(intent)
+
+
+@pytest.mark.parametrize(
+    ("category", "expected"),
+    [
+        ("cultural", "histórico"),
+        ("Natural ", "natural"),
+        ("historico", "histórico"),
+        ("otra", "urbano"),
+    ],
+    ids=["cultural", "mayusculas", "sin_acento", "desconocida"],
+)
+async def test_location_matcher_unknown_category_is_mapped(agent, intent, category, expected):
+    agent.return_value = {
+        "location": "Chiapas",
+        "places": [make_place("A") | {"category": category}],
+    }
+    result = await location_matcher_service.match_places(intent)
+    assert result.places[0].category == expected

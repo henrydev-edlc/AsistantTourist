@@ -1,4 +1,8 @@
-"""upload_video: arma la URL pública con R2_PUBLIC_BUCKET como dominio o como URL."""
+"""upload_video: arma la URL pública con R2_PUBLIC_BUCKET como dominio o como URL.
+
+Es de integración porque video_service solo lleva tests de integración (rules/testing.md).
+El aws cli se simula: no se sube nada a R2. Correr con: pytest -m integration
+"""
 
 from pathlib import Path
 
@@ -7,6 +11,8 @@ import pytest
 from src.config import get_settings
 from src.services import video_service
 from src.utils.process import CommandResult
+
+pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize(

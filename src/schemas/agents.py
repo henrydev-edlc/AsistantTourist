@@ -1,6 +1,6 @@
-"""Salidas de los 3 agentes LLM. Los wrappers en services/ validan contra estos schemas."""
+"""Salidas de los 4 agentes LLM. Los wrappers en services/ validan contra estos schemas."""
 
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -11,7 +11,6 @@ from src.config import (
     MAX_DURATION,
     MIN_COUNT,
     MIN_DURATION,
-    WORDS_PER_SECOND,
 )
 
 Language = Literal["es", "en"]
@@ -19,6 +18,16 @@ IntentKind = Literal["video", "route"]
 TransportMode = Literal["driving", "transit", "bicycling", "walking"]
 PlaceType = Literal["natural", "cultural", "gastronómico", "general"]
 PlaceCategory = Literal["arqueológico", "natural", "urbano", "gastronómico", "histórico"]
+CATEGORY_ALIASES = {
+    "cultural": "histórico",
+    "religioso": "histórico",
+    "colonial": "histórico",
+    "arqueologico": "arqueológico",
+    "gastronomico": "gastronómico",
+    "historico": "histórico",
+    "playa": "natural",
+    "aventura": "natural",
+}
 
 
 def clamp(value: int, minimum: int, maximum: int) -> int:
@@ -74,6 +83,15 @@ class Place(BaseModel):
     category: PlaceCategory
     keywords_pexels: list[str] = Field(min_length=1, max_length=3)
 
+    @field_validator("category", mode="before")
+    @classmethod
+    def normalize_category(cls, value: object) -> str:
+        """Una categoría fuera de la lista no tumba el pipeline: se mapea a la más cercana."""
+        category = value.strip().lower() if isinstance(value, str) else ""
+        if category in get_args(PlaceCategory):
+            return category
+        return CATEGORY_ALIASES.get(category, "urbano")
+
     @field_validator("keywords_pexels")
     @classmethod
     def strip_keywords(cls, keywords: list[str]) -> list[str]:
@@ -92,16 +110,16 @@ class Places(BaseModel):
 
 
 class Script(BaseModel):
-    """Salida de script-writer. word_count y estimated_duration se recalculan del texto."""
+    """Salida de script-writer. word_count se recalcula del texto; estimated_duration lo
+    calcula script_service con la velocidad de la voz del idioma."""
 
     narration: str = Field(min_length=1)
     word_count: int = 0
     estimated_duration: float = 0.0
 
     @model_validator(mode="after")
-    def recalculate_counts(self) -> "Script":
+    def recalculate_word_count(self) -> "Script":
         self.word_count = len(self.narration.split())
-        self.estimated_duration = round(self.word_count / WORDS_PER_SECOND, 1)
         return self
 
 
@@ -115,11 +133,11 @@ class Route(BaseModel):
     @field_validator("origin", "destination", mode="before")
     @classmethod
     def blank_to_none(cls, value: object) -> object:
-        return value.strip() or None if isinstance(value, str) else value
+        return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("transport_mode", mode="before")
     @classmethod
     def normalize_mode(cls, value: object) -> str:
         """Un modo desconocido o vacío se toma como "driving"."""
         mode = value.strip().lower() if isinstance(value, str) else ""
-        return mode if mode in ("driving", "transit", "bicycling", "walking") else "driving"
+        return mode if mode in get_args(TransportMode) else "driving"
