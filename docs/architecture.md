@@ -54,7 +54,7 @@ Ninguno lleva auth de usuario: la seguridad del webhook es la firma de Meta (`WH
 
 | # | Componente | Tipo | Modelo | Módulo | Responsabilidad |
 |---|---|---|---|---|---|
-| 1 | intent-parser | LLM | Haiku | `services/intent_service.py` | Decide si es turismo y extrae `location, type, count, duration, language, intent` |
+| 1 | intent-parser | LLM | Haiku | `services/intent_service.py` | Decide si es turismo y extrae `location, type, count, duration, language, intent, kind` |
 | 2 | location-matcher | LLM | Sonnet | `services/location_matcher_service.py` | Elige los lugares y sus `keywords_pexels` |
 | 3 | script-writer | LLM | Sonnet | `services/script_service.py` | Escribe la narración (35-45 s, en `language`) |
 | — | route-planner | LLM | Sonnet | `services/route_service.py` | Solo con `intent: route`: extrae `origin, destination, transport_mode`; la URL de Maps y el texto se arman en código |

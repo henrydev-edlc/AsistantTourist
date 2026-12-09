@@ -102,12 +102,31 @@ async def test_pipeline_uploads_with_message_id_filename(mocks):
     assert mocks.upload_video.call_args.args[1] == f"{MESSAGE_ID}.mp4"
 
 
-async def test_pipeline_not_tourism_replies_with_text(mocks):
-    mocks.parse_intent.return_value = Intent(is_tourism=False, reason="saludo")
+@pytest.mark.parametrize("language", ["es", "en"])
+@pytest.mark.parametrize("kind", ["greeting", "farewell", "other"])
+async def test_pipeline_not_tourism_replies_by_kind_and_language(mocks, kind, language):
+    mocks.parse_intent.return_value = Intent(
+        is_tourism=False, reason="x", kind=kind, language=language
+    )
     await pipeline_service.run(MESSAGE_ID)
-    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NOT_TOURISM_REPLY["es"])
+    expected = pipeline_service.NOT_TOURISM_REPLIES[kind][language]
+    mocks.send_text.assert_awaited_once_with("52155", expected)
     assert final_status(mocks)[0] == MessageStatus.NOT_TOURISM
     mocks.match_places.assert_not_called()
+
+
+def test_pipeline_not_tourism_replies_are_distinct():
+    replies = pipeline_service.NOT_TOURISM_REPLIES
+    assert len({replies[kind]["es"] for kind in replies}) == 3
+    assert len({replies[kind]["en"] for kind in replies}) == 3
+
+
+async def test_pipeline_not_tourism_without_kind_gets_help_text(mocks):
+    mocks.parse_intent.return_value = Intent(is_tourism=False, reason="saludo")
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with(
+        "52155", pipeline_service.NOT_TOURISM_REPLIES["other"]["es"]
+    )
 
 
 async def test_pipeline_no_places_replies_with_text(mocks):
@@ -118,12 +137,6 @@ async def test_pipeline_no_places_replies_with_text(mocks):
     assert status == MessageStatus.FAILED and fields["error"] == "sin lugares"
     mocks.write_script.assert_not_called()
     mocks.send_video.assert_not_called()
-
-
-async def test_pipeline_not_tourism_replies_in_english(mocks):
-    mocks.parse_intent.return_value = Intent(is_tourism=False, reason="saludo", language="en")
-    await pipeline_service.run(MESSAGE_ID)
-    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NOT_TOURISM_REPLY["en"])
 
 
 async def test_pipeline_no_places_replies_in_english(mocks):

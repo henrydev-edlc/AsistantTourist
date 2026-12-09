@@ -10,7 +10,7 @@ Cada mensaje de WhatsApp pasa por seis pasos, en orden (detalle en `docs/pipelin
 
 | Agente | Qué hace | Entrada → salida |
 |---|---|---|
-| `intent-parser` | Interpreta el mensaje e idioma (`es` por defecto, `en` si es 100% inglés) | texto → `is_tourism, location, type, count, duration, language, intent` (`video` o `route`) |
+| `intent-parser` | Interpreta el mensaje e idioma (`es` por defecto, `en` si es 100% inglés) | texto → `is_tourism, location, type, count, duration, language, intent` (`video` o `route`), `kind` (`greeting`, `farewell` u `other`, si no es turismo) |
 | `location-matcher` | Elige los lugares | intent → `places[]` con `keywords_pexels` |
 | `script-writer` | Escribe la narración (meta 35 s, máximo 45 s, sin cortar ideas ni agregar datos) | places + duration + language → `narration` |
 | `route-planner` | Solo con `intent: route` ("cómo llego a…"): extrae la ruta | texto + language → `origin, destination, transport_mode` |
@@ -23,7 +23,7 @@ Cada mensaje de WhatsApp pasa por seis pasos, en orden (detalle en `docs/pipelin
 | `qc_service.py` | Verifica el MP4 con ffprobe (duración del audio + 1 s ±3s, audio, 1080x1920, ≤16MB) |
 | `whatsapp_service.py` | Envía el video por WhatsApp Cloud API con `link` |
 
-Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se responde con texto. Si devuelve `intent: route`, se llama a `route-planner` y `route_service.py` responde con un enlace de Google Maps (la URL y el texto se arman en código); no se genera video. Si QC falla o cualquier paso truena antes de responder, se manda un texto de error genérico (`ERROR_REPLY`, ES/EN) y no se envía video.
+Si `intent-parser` devuelve `is_tourism: false`, el pipeline se corta y se responde con un texto fijo ES/EN según `kind`: bienvenida (`greeting`), despedida (`farewell`) o ayuda (`other`). Si devuelve `intent: route`, se llama a `route-planner` y `route_service.py` responde con un enlace de Google Maps (la URL y el texto se arman en código); no se genera video. Si QC falla o cualquier paso truena antes de responder, se manda un texto de error genérico (`ERROR_REPLY`, ES/EN) y no se envía video.
 
 `scripts/compose.sh <workdir> <duracion|auto> <output.mp4>` ensambla el video (`auto` = audio + 1 s; los clips se repiten en bucle); lo usan `video_service.py`, `/generate-video` y `/check-pipeline`.
 

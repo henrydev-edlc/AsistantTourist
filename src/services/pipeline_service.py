@@ -28,15 +28,40 @@ from src.services import (
 
 logger = logging.getLogger(__name__)
 
-NOT_TOURISM_REPLY = {
-    "es": (
-        '¡Hola! Escríbeme un estado o ciudad de México (por ejemplo, "Chiapas" o '
-        '"playas en Oaxaca") y te mando un video con sus lugares turísticos.'
-    ),
-    "en": (
-        'Hi! Send me a Mexican state or city (for example, "Chiapas" or '
-        '"beaches in Oaxaca") and I\'ll send you a video of its top tourist spots.'
-    ),
+NOT_TOURISM_REPLIES = {
+    "greeting": {
+        "es": (
+            "¡Hola! 👋 Soy tu asistente de viajes por México. Escríbeme un estado o ciudad "
+            '(por ejemplo, "Chiapas" o "playas en Oaxaca") y te mando un video con sus '
+            'mejores lugares. También puedo darte una ruta: "¿cómo llego de Tuxtla a Palenque?"'
+        ),
+        "en": (
+            "Hi! 👋 I'm your travel assistant for Mexico. Send me a state or city "
+            '(for example, "Chiapas" or "beaches in Oaxaca") and I\'ll send you a video of '
+            'its best spots. I can also give you directions: "how do I get from Cancún to Tulum?"'
+        ),
+    },
+    "farewell": {
+        "es": (
+            "¡Con gusto! 🌴 Que tengas un excelente viaje. "
+            "Aquí estaré cuando quieras explorar otro destino de México."
+        ),
+        "en": (
+            "You're welcome! 🌴 Have a great trip. "
+            "I'll be here whenever you want to explore another destination in Mexico."
+        ),
+    },
+    # Mensajes sin relación con turismo: se explica qué sabe hacer el bot.
+    "other": {
+        "es": (
+            '¡Hola! Escríbeme un estado o ciudad de México (por ejemplo, "Chiapas" o '
+            '"playas en Oaxaca") y te mando un video con sus lugares turísticos.'
+        ),
+        "en": (
+            'Hi! Send me a Mexican state or city (for example, "Chiapas" or '
+            '"beaches in Oaxaca") and I\'ll send you a video of its top tourist spots.'
+        ),
+    },
 }
 NO_PLACES_REPLY = {
     "es": (
@@ -80,7 +105,8 @@ async def run(message_id: uuid.UUID) -> None:
             intent = await intent_service.parse_intent(message.text)
             language = intent.language
             if not intent.is_tourism:
-                await whatsapp_service.send_text(message.phone, NOT_TOURISM_REPLY[language])
+                reply = NOT_TOURISM_REPLIES[intent.kind or "other"][language]
+                await whatsapp_service.send_text(message.phone, reply)
                 has_replied = True
                 await message_service.update_status(
                     db, message, MessageStatus.NOT_TOURISM, error=intent.reason

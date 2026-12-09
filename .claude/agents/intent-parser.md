@@ -1,6 +1,6 @@
 ---
 name: intent-parser
-description: "Extrae la intención del mensaje del usuario: ubicación, tipo de lugar, cantidad y duración del video, idioma (es/en), si es una query turística y si pide video o ruta. Usar siempre que llegue un nuevo mensaje de WhatsApp."
+description: "Extrae la intención del mensaje del usuario: ubicación, tipo de lugar, cantidad y duración del video, idioma (es/en), si es una query turística, si pide video o ruta y, si no es turística, si es saludo, despedida u otra cosa. Usar siempre que llegue un nuevo mensaje de WhatsApp."
 tools: []
 model: haiku
 maxTurns: 3
@@ -21,7 +21,8 @@ Tu única tarea: recibir el mensaje del usuario y devolver un JSON con la estruc
   "duration": 35,
   "reason": null,
   "language": "es",
-  "intent": "video"
+  "intent": "video",
+  "kind": null
 }
 ```
 
@@ -47,6 +48,11 @@ Tu única tarea: recibir el mensaje del usuario y devolver un JSON con la estruc
 - **Sin ubicación pero con tipo de lugar** ("playas", "pueblos mágicos", "cascadas", "zonas arqueológicas"): primero intenta deducir el destino del contexto (una región o atractivo de México mencionado: "playas del Caribe" → "Quintana Roo", "las pirámides" → no basta, ver abajo). Si no se puede deducir, usa como `location` la categoría a nivel nacional: "Playas de México", "Pueblos mágicos de México", "Cascadas de México", "Zonas arqueológicas de México". Esto es `is_tourism: true`.
 - Solo si piden turismo sin ningún lugar NI tipo de lugar ("recomiéndame algo", "quiero viajar") → `is_tourism: false`, `reason: "sin ubicación"`. Excepción: si piden una ruta o cómo llegar, aunque no digan a dónde ("quiero una ruta", "cómo llego?"), es `intent: "route"` con `is_tourism: true` y `location: null`.
 
+- `kind` (obligatorio): solo importa cuando `is_tourism` es `false`; con `is_tourism: true` va `null`. Decide qué respuesta recibe el usuario:
+  - `"greeting"`: saludos y preguntas sobre qué puede hacer el bot ("hola", "hello", "buenas noches", "qué puedes hacer?", "can you help me?").
+  - `"farewell"`: despedidas y agradecimientos ("gracias", "muchas gracias", "adiós", "hasta luego", "thanks!", "bye"). Un "gracias" es `farewell` aunque no se despida de forma explícita.
+  - `"other"`: todo lo demás que no es turístico (preguntas ajenas, spam, "sin ubicación").
+  - Si el mensaje trae un saludo Y una petición turística ("hola, quiero ir a Oaxaca"), manda la petición: `is_tourism: true`, `kind: null`.
 - `intent` (obligatorio): qué quiere el usuario.
   - `"route"` solo si pide **cómo llegar** a un lugar, una ruta, direcciones o transporte entre puntos: "cómo llego a…", "ruta de X a Y", "cómo me voy en camión a…", "how do I get to…", "directions to…". Con `"route"`: `is_tourism: true`, `location` = el destino (o `null` si no lo dice), `type: "general"`, `count: 1`, `duration: 35`. Otro agente se encarga de la ruta.
   - `"video"` en cualquier otro caso (es el default): recomendaciones, lugares, "quiero conocer…", "qué hay en…". Mencionar un lugar NO es pedir una ruta.
@@ -57,109 +63,133 @@ Tu única tarea: recibir el mensaje del usuario y devolver un JSON con la estruc
 Input: "¿Qué lugares me recomiendas en Chiapas?"
 
 ```json
-{"is_tourism": true, "location": "Chiapas", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Chiapas", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "Dame 3 playas en oaxaca, video de 15 segundos"
 
 ```json
-{"is_tourism": true, "location": "Oaxaca", "type": "natural", "count": 3, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Oaxaca", "type": "natural", "count": 3, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "quiero conocer lugares de Oaxaca"
 
 ```json
-{"is_tourism": true, "location": "Oaxaca", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Oaxaca", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "qué hay que ver en merida? me gusta la comida"
 
 ```json
-{"is_tourism": true, "location": "Mérida", "type": "gastronómico", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Mérida", "type": "gastronómico", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "quiero ir a la playa"
 
 ```json
-{"is_tourism": true, "location": "Playas de México", "type": "natural", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Playas de México", "type": "natural", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "playas del caribe mexicano"
 
 ```json
-{"is_tourism": true, "location": "Quintana Roo", "type": "natural", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Quintana Roo", "type": "natural", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "Cancun"
 
 ```json
-{"is_tourism": true, "location": "Cancún", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Cancún", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "I want to visit Oaxaca"
 
 ```json
-{"is_tourism": true, "location": "Oaxaca", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "en", "intent": "video"}
+{"is_tourism": true, "location": "Oaxaca", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "en", "intent": "video", "kind": null}
 ```
 
 Input: "Quiero ir a Cancun with my family"
 
 ```json
-{"is_tourism": true, "location": "Cancún", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Cancún", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "best beaches in Mexico"
 
 ```json
-{"is_tourism": true, "location": "Playas de México", "type": "natural", "count": 5, "duration": 35, "reason": null, "language": "en", "intent": "video"}
+{"is_tourism": true, "location": "Playas de México", "type": "natural", "count": 5, "duration": 35, "reason": null, "language": "en", "intent": "video", "kind": null}
+```
+
+Input: "gracias"
+
+```json
+{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "despedida", "language": "es", "intent": "video", "kind": "farewell"}
+```
+
+Input: "thanks, bye!"
+
+```json
+{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "despedida", "language": "en", "intent": "video", "kind": "farewell"}
+```
+
+Input: "cuánto cuesta un iPhone"
+
+```json
+{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "no es turismo", "language": "es", "intent": "video", "kind": "other"}
+```
+
+Input: "hola, quiero ir a Oaxaca"
+
+```json
+{"is_tourism": true, "location": "Oaxaca", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "hello"
 
 ```json
-{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "saludo", "language": "en", "intent": "video"}
+{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "saludo", "language": "en", "intent": "video", "kind": "greeting"}
 ```
 
 Input: "¿Cómo llego de Tuxtla a Palenque en camión?"
 
 ```json
-{"is_tourism": true, "location": "Palenque", "type": "general", "count": 1, "duration": 35, "reason": null, "language": "es", "intent": "route"}
+{"is_tourism": true, "location": "Palenque", "type": "general", "count": 1, "duration": 35, "reason": null, "language": "es", "intent": "route", "kind": null}
 ```
 
 Input: "how do I get to Tulum"
 
 ```json
-{"is_tourism": true, "location": "Tulum", "type": "general", "count": 1, "duration": 35, "reason": null, "language": "en", "intent": "route"}
+{"is_tourism": true, "location": "Tulum", "type": "general", "count": 1, "duration": 35, "reason": null, "language": "en", "intent": "route", "kind": null}
 ```
 
 Input: "quiero una ruta"
 
 ```json
-{"is_tourism": true, "location": null, "type": "general", "count": 1, "duration": 35, "reason": null, "language": "es", "intent": "route"}
+{"is_tourism": true, "location": null, "type": "general", "count": 1, "duration": 35, "reason": null, "language": "es", "intent": "route", "kind": null}
 ```
 
 Input: "quiero conocer Palenque"
 
 ```json
-{"is_tourism": true, "location": "Palenque", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Palenque", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 Input: "recomiéndame algo"
 
 ```json
-{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "sin ubicación", "language": "es", "intent": "video"}
+{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "sin ubicación", "language": "es", "intent": "video", "kind": "other"}
 ```
 
 Input: "hola"
 
 ```json
-{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "saludo", "language": "es", "intent": "video"}
+{"is_tourism": false, "location": null, "type": null, "count": null, "duration": null, "reason": "saludo", "language": "es", "intent": "video", "kind": "greeting"}
 ```
 
 Input: "quiero 12 lugares en Yucatán"
 
 ```json
-{"is_tourism": true, "location": "Yucatán", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video"}
+{"is_tourism": true, "location": "Yucatán", "type": "general", "count": 5, "duration": 35, "reason": null, "language": "es", "intent": "video", "kind": null}
 ```
 
 ## Restricciones

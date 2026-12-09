@@ -8,7 +8,7 @@ Antes del paso 1, `routers/webhook.py` valida la firma (`x-hub-signature-256`; 4
 
 | # | Paso | Tipo | Módulo en `src/` | Input → Output | Tiempo |
 |---|------|------|------------------|----------------|--------|
-| 1 | intent-parser | LLM (Haiku) | `services/intent_service.py` | Mensaje → `{is_tourism, location, type, count, duration, reason, language}` | ~0.3s |
+| 1 | intent-parser | LLM (Haiku) | `services/intent_service.py` | Mensaje → `{is_tourism, location, type, count, duration, reason, language, intent, kind}` | ~0.3s |
 | 2 | location-matcher | LLM (Sonnet) | `services/location_matcher_service.py` | Intent → `places[{name, description, category, keywords_pexels}]` | ~2s |
 | 3 | script-writer | LLM (Sonnet) | `services/script_service.py` | Lugares + duración + idioma → `{narration, word_count, estimated_duration}` | ~1.5s |
 | 4 | Video | Código | `services/video_service.py` | Lugares + narración → MP4 local (`compose_video`) | ~10-20s |
@@ -21,7 +21,7 @@ Estado: los módulos existen en `src/services/` y `pipeline_service.py` los orqu
 
 ## Ramas del flujo
 
-- `is_tourism: false` (paso 1): el pipeline se corta y se responde con un texto corto pidiendo un estado o ciudad.
+- `is_tourism: false` (paso 1): el pipeline se corta y se responde con un texto fijo según `kind` y `language`: `greeting` (bienvenida, qué puede hacer el bot), `farewell` ("gracias", "adiós": despedida) u `other` (ayuda: pide un estado o ciudad). La fila queda `not_tourism`.
 - `intent: route` (paso 1, "cómo llego a…"): no se genera video. `route-planner` extrae `origin`, `destination` y `transport_mode`; `route_service.py` arma la URL de Google Maps Directions (`urlencode`, sin `origin` si el usuario no lo dio) y responde con texto en el idioma del usuario (status `sent`). Sin destino: texto pidiendo la ruta de nuevo (status `failed`, error `ruta sin destino`).
 - `places` vacío (paso 2): el pipeline se corta y se responde con un texto pidiendo otra ciudad o estado (status `failed`, error `sin lugares`).
 - `qc.pass: false` (paso 5): no se envía el video; se responde con `ERROR_REPLY` (status `qc_failed`).

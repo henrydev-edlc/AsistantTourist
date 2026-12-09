@@ -15,6 +15,7 @@ from src.config import (
 
 Language = Literal["es", "en"]
 IntentKind = Literal["video", "route"]
+NonTourismKind = Literal["greeting", "farewell", "other"]
 TransportMode = Literal["driving", "transit", "bicycling", "walking"]
 PlaceType = Literal["natural", "cultural", "gastronómico", "general"]
 PlaceCategory = Literal["arqueológico", "natural", "urbano", "gastronómico", "histórico"]
@@ -45,6 +46,16 @@ class Intent(BaseModel):
     reason: str | None = None
     language: Language = "es"
     intent: IntentKind = "video"
+    kind: NonTourismKind | None = None
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def normalize_kind(cls, value: object) -> str | None:
+        """Un tipo desconocido es "other"; vacío o ausente queda en None."""
+        if not isinstance(value, str) or not value.strip():
+            return None
+        kind = value.strip().lower()
+        return kind if kind in get_args(NonTourismKind) else "other"
 
     @field_validator("intent", mode="before")
     @classmethod
@@ -62,12 +73,15 @@ class Intent(BaseModel):
     def apply_defaults_and_limits(self) -> "Intent":
         if not self.is_tourism:
             self.intent = "video"
+            self.kind = self.kind or "other"
             return self
+        self.kind = None
         if self.intent == "route":
             # route-planner extrae el destino del texto; aquí no hace falta location.
             return self
         if not self.location:
             self.is_tourism = False
+            self.kind = "other"
             self.reason = self.reason or "sin ubicación"
             return self
         self.type = self.type or "general"
