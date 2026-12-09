@@ -26,6 +26,10 @@ NOT_TOURISM_REPLY = (
     '¡Hola! Escríbeme un estado o ciudad de México (por ejemplo, "Chiapas" o '
     '"playas en Oaxaca") y te mando un video con sus lugares turísticos.'
 )
+NO_PLACES_REPLY = (
+    "Lo siento, no encontré lugares turísticos para ese destino. "
+    "¿Podrías intentar con otra ciudad o estado de México?"
+)
 
 
 async def run(message_id: uuid.UUID) -> None:
@@ -47,6 +51,12 @@ async def run(message_id: uuid.UUID) -> None:
 
             # 2. location-matcher
             places = await location_matcher_service.match_places(intent)
+            if not places.places:
+                await whatsapp_service.send_text(message.phone, NO_PLACES_REPLY)
+                await message_service.update_status(
+                    db, message, MessageStatus.FAILED, location=location, error="sin lugares"
+                )
+                return
 
             # 3. script-writer
             script = await script_service.write_script(location, places.places, duration)

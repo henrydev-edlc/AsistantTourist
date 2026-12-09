@@ -10,7 +10,7 @@ allowed-tools: Bash, Read
 `/check-pipeline [keyword] [duration]`
 
 Ejemplos:
-- `/check-pipeline` → usa "palenque ruins" y 25s por defecto
+- `/check-pipeline` → usa "palenque ruins" y 35s por defecto
 - `/check-pipeline waterfall 15` → usa "waterfall" y 15s
 
 ## Pasos (ejecutar en orden, detenerse en el primero que falle)

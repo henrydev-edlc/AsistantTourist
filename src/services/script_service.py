@@ -19,7 +19,14 @@ async def write_script(location: str, places: list[Place], duration: int) -> Scr
     payload = {
         "location": location,
         "duration": duration,
-        "places": [{"name": place.name, "description": place.description} for place in places],
+        "places": [
+            {
+                "name": place.name,
+                "description": place.description,
+                "short_description": place.short_description,
+            }
+            for place in places
+        ],
     }
     data = await call_agent(
         AGENT_NAME,

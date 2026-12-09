@@ -67,10 +67,17 @@ async def test_location_matcher_warning_is_logged(agent, intent, caplog):
     assert "pocos lugares naturales" in caplog.text
 
 
-async def test_location_matcher_no_places_raises(agent, intent):
-    agent.return_value = {"location": "Chiapas", "places": []}
-    with pytest.raises(AgentResponseError):
-        await location_matcher_service.match_places(intent)
+async def test_location_matcher_no_places_returns_empty(agent, intent):
+    agent.return_value = {"location": "Chiapas", "places": [], "warning": "sin lugares"}
+    result = await location_matcher_service.match_places(intent)
+    assert result.places == []
+
+
+async def test_location_matcher_keeps_short_description(agent, intent):
+    place = make_place("Agua Azul") | {"short_description": "Cascadas sobre el río Tulijá"}
+    agent.return_value = {"location": "Chiapas", "places": [place]}
+    result = await location_matcher_service.match_places(intent)
+    assert result.places[0].short_description == "Cascadas sobre el río Tulijá"
 
 
 @pytest.mark.parametrize(

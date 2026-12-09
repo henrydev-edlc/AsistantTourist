@@ -99,6 +99,16 @@ async def test_pipeline_not_tourism_replies_with_text(mocks):
     mocks.match_places.assert_not_called()
 
 
+async def test_pipeline_no_places_replies_with_text(mocks):
+    mocks.match_places.return_value = Places(location="Comitán", places=[], warning="sin datos")
+    await pipeline_service.run(MESSAGE_ID)
+    mocks.send_text.assert_awaited_once_with("52155", pipeline_service.NO_PLACES_REPLY)
+    status, fields = final_status(mocks)
+    assert status == MessageStatus.FAILED and fields["error"] == "sin lugares"
+    mocks.write_script.assert_not_called()
+    mocks.send_video.assert_not_called()
+
+
 async def test_pipeline_qc_failure_sends_nothing(mocks):
     mocks.check_video.return_value = QCResult(is_pass=False, problems=["Sin audio"])
     await pipeline_service.run(MESSAGE_ID)

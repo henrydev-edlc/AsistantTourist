@@ -11,7 +11,7 @@ model: haiku
 `/generate-video <location> [count] [duration]`
 
 Ejemplos:
-- `/generate-video Chiapas` → 5 lugares, 25s
+- `/generate-video Chiapas` → 5 lugares, 35s
 - `/generate-video Oaxaca 3 15` → 3 lugares, 15s
 - `/generate-video Yucatán 4 30` → 4 lugares, 30s
 
@@ -32,7 +32,7 @@ Con la location, count y type (default: general), selecciona los lugares. Para c
 
 
 ### 3. Escribir narración
-Con los lugares y la duración, escribe la narración en español (~2.7 palabras/segundo: palabras objetivo = `duration × 2.7`, 25 s ≈ 68). Tono: guía turístico, entusiasta pero natural.
+Con los lugares y la duración, escribe la narración en español (~2.7 palabras/segundo: palabras objetivo = `duration × 2.7`, 35 s ≈ 95). Tono: guía turístico, entusiasta pero natural.
 
 ### 4. Descargar clips (Pexels o Pixabay)
 Para cada lugar, en orden, con `i` = 0, 1, 2... Si hay `PEXELS_API_KEY`:
@@ -86,16 +86,16 @@ ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/output/{slug}_{d
 
 ### 9. Reportar
 ```text
-Video generado: /tmp/output/chiapas_25s.mp4
+Video generado: /tmp/output/chiapas_35s.mp4
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Lugares:   Palenque, San Cristóbal, Agua Azul, Misolha, Tuxtla
-Duración:  25.1s
+Duración:  35.1s
 Tamaño:    4.8MB
 Clips:     5/5 descargados
 TTS:       OK (24.2s de audio)
 Captions:  OK
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✅ Video listo. Ábrelo con: xdg-open /tmp/output/chiapas_25s.mp4
+✅ Video listo. Ábrelo con: xdg-open /tmp/output/chiapas_35s.mp4
 ```
 
 ### 10. Limpieza (opcional)

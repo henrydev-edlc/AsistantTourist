@@ -104,7 +104,7 @@ Health:      ✅ OK
 Webhook:     ✅ 200 (payload aceptado)
 Intent:      ✅ {location: "Chiapas", type: "general"}
 Matcher:     ✅ 5 lugares encontrados
-Script:      ✅ 68 palabras
+Script:      ✅ 95 palabras
 Video:       ✅ https://{R2_PUBLIC_BUCKET}/videos/... (4.2MB)
 QC:          ✅ pass
 Sender:      ⚠️ Skip (no hay token real de WhatsApp)

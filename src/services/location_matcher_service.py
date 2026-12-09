@@ -15,7 +15,7 @@ AGENT_NAME = "location-matcher"
 
 
 async def match_places(intent: Intent) -> Places:
-    """Devuelve entre 1 y intent.count lugares. Lanza AgentResponseError si no hay ninguno."""
+    """Devuelve hasta intent.count lugares; la lista puede venir vacía (el pipeline responde)."""
     data = await call_agent(
         AGENT_NAME,
         user_content=intent.model_dump_json(),
@@ -29,7 +29,7 @@ async def match_places(intent: Intent) -> Places:
         raise AgentResponseError(f"{AGENT_NAME} devolvió un JSON inválido: {error}") from error
 
     if not result.places:
-        raise AgentResponseError(f"{AGENT_NAME} no devolvió lugares para {intent.location}")
+        logger.warning(f"{AGENT_NAME} no devolvió lugares para {intent.location}")
     if intent.count is not None and len(result.places) > intent.count:
         result.places = result.places[: intent.count]
     if result.warning:

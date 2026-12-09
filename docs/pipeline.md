@@ -22,6 +22,7 @@ Estado: los módulos existen en `src/services/` y `pipeline_service.py` los orqu
 ## Ramas del flujo
 
 - `is_tourism: false` (paso 1): el pipeline se corta y se responde con un texto corto pidiendo un estado o ciudad.
+- `places` vacío (paso 2): el pipeline se corta y se responde con un texto pidiendo otra ciudad o estado (status `failed`, error `sin lugares`).
 - `qc.pass: false` (paso 5): no se envía el video. Qué se le responde al usuario está por definir.
 - Fallo en cualquier paso: el webhook ya respondió 200 a Meta, así que el error se registra en el log con contexto y en la fila del mensaje en Supabase, y no se reintenta solo.
 
@@ -30,8 +31,8 @@ Estado: los módulos existen en `src/services/` y `pipeline_service.py` los orqu
 | Parámetro | Valor |
 |---|---|
 | `count` | 1-5 lugares (default 5); el location-matcher devuelve exactamente `count` |
-| `duration` | 15-45 s (default 25) |
-| Palabras de narración | `duration × 2.7` (25 s ≈ 68 palabras); ajustar al medir el audio real |
+| `duration` | 15-45 s (default 35) |
+| Palabras de narración | `duration × 2.7` (35 s ≈ 95 palabras); ajustar al medir el audio real |
 | Tamaño del MP4 | ≤ 16 MB (límite de WhatsApp); si se pasa, re-codificar con `CRF=28` |
 | Duración del MP4 | `duration` ± 3 s |
 | Formato | 1080x1920, 30 fps, H.264, AAC 128 kbps |

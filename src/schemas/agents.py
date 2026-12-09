@@ -49,6 +49,7 @@ class Intent(BaseModel):
 class Place(BaseModel):
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
+    short_description: str | None = None
     category: PlaceCategory
     keywords_pexels: list[str] = Field(min_length=1, max_length=3)
 

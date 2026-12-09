@@ -47,7 +47,7 @@ async def test_intent_parser_not_tourism_keeps_reason(agent):
 async def test_intent_parser_missing_fields_use_defaults(agent):
     agent.return_value = {"is_tourism": True, "location": "Oaxaca"}
     intent = await intent_service.parse_intent("Oaxaca")
-    assert (intent.type, intent.count, intent.duration) == ("general", 5, 25)
+    assert (intent.type, intent.count, intent.duration) == ("general", 5, 35)
 
 
 @pytest.mark.parametrize(
