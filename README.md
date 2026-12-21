@@ -27,6 +27,7 @@ El MVP no usa Redis (el procesamiento va con BackgroundTasks) ni autenticación 
 
 ## Estructura del proyecto
 
+```
 AsistantTourist/
 ├── CLAUDE.md          # Contexto del proyecto para Claude Code
 ├── .claude/
@@ -48,6 +49,7 @@ AsistantTourist/
 ├── Dockerfile
 ├── fly.toml
 └── pyproject.toml
+```
 
 ### Endpoints
 
@@ -69,28 +71,28 @@ python3.12 -m venv .venv
 
 Crea un archivo `.env` en la raíz. **Nunca lo subas a git.**
 
-# WhatsApp Cloud API (Meta)
+## WhatsApp Cloud API (Meta)
 WHATSAPP_TOKEN=
 WHATSAPP_PHONE_ID=
 WHATSAPP_APP_SECRET=
 WHATSAPP_VERIFY_TOKEN=
 
-# LLM
+## LLM
 GEMINI_API_KEY=
 
-# Clips de video
+## Clips de video
 PEXELS_API_KEY=
 PIXABAY_API_KEY=
 
-# Cloudflare R2
+## Cloudflare R2
 R2_BUCKET=
 R2_ACCOUNT_ID=
 R2_PUBLIC_BUCKET=
 R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 
-# Supabase Postgres (driver asyncpg)
-# postgresql+asyncpg://usuario:password@host:5432/postgres
+## Supabase Postgres (driver asyncpg)
+## postgresql+asyncpg://usuario:password@host:5432/postgres
 DATABASE_URL=
 
 | Servicio | Dónde conseguir la llave |
