@@ -18,13 +18,11 @@ Escribe un estado o ciudad y recibe un video vertical con sus lugares turístico
 ![Fly.io](https://img.shields.io/badge/Fly.io-8B5CF6?style=for-the-badge&logo=flydotio&logoColor=white)
 
 <br />
-
 [Cómo funciona](#-cómo-funciona) ·
 [Stack](#-stack) ·
 [Instalación](#-instalación) ·
 [Uso](#-uso) ·
-[Deploy](#-deploy) ·
-[Pendientes](#-pendientes)
+[Deploy](#-deploy) 
 
 </div>
 
