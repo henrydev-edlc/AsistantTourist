@@ -22,7 +22,7 @@ Escribe un estado o ciudad y recibe un video vertical con sus lugares turístico
 [Stack](#-stack) ·
 [Instalación](#-instalación) ·
 [Uso](#-uso) ·
-[Deploy](#-deploy) 
+[Deploy](#-deploy) ·
 
 </div>
 
