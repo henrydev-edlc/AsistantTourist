@@ -93,7 +93,7 @@ R2_SECRET_ACCESS_KEY=
 
 ## Supabase Postgres (driver asyncpg)
 ## postgresql+asyncpg://usuario:password@host:5432/postgres
-DATABASE_URL=
+DATABASE_URL = " "
 
 | Servicio | Dónde conseguir la llave |
 |---|---|
